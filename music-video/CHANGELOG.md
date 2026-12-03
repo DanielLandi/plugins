@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.2
+
+- Sections page: two pages of the same video can be open at once (for example the same film in two languages).
+  A page that finished making its filmstrip deleted every other render's, so the second page failed while making
+  its own or lost its pictures afterwards. Now the three newest other filmstrips, and any made in the last hour,
+  are kept.
+
 ## 0.14.1
 
 - Sections page: a note's picture is always the frame of the render it records. Its picture was served under an
