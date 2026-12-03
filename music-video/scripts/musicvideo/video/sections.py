@@ -20,6 +20,7 @@ import json
 import re
 import shutil
 import threading
+import time
 import webbrowser
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -172,6 +173,21 @@ def video_facts(file: Path) -> dict:
             "size": [int(video["width"]), int(video["height"])]}
 
 
+KEEP_OTHER_ASSETS = 3     # other renders' filmstrips kept, so pages open side by side keep theirs
+FRESH_ASSETS = 3600       # seconds: a folder this new may be a filmstrip another page is still making
+
+
+def prune_assets(folder: Path, key: str, now: float | None = None) -> None:
+    """Delete old renders' filmstrips, keeping this one, the KEEP_OTHER_ASSETS newest others and any made in the
+    last hour (another page, such as a second language of the same video, may be using or still making it)."""
+    now = time.time() if now is None else now
+    others = sorted((d for d in folder.iterdir() if d.is_dir() and d.name != key),
+                    key=lambda d: d.stat().st_mtime, reverse=True)
+    for old in others[KEEP_OTHER_ASSETS:]:
+        if now - old.stat().st_mtime > FRESH_ASSETS:
+            shutil.rmtree(old, ignore_errors=True)
+
+
 def build_assets(folder: Path, file: Path, sections: list[dict], start: float) -> dict:
     """The filmstrip (a frame every THUMB_STEP s of the render) and a poster per section, made once per render."""
     stat = file.stat()
@@ -200,9 +216,7 @@ def build_assets(folder: Path, file: Path, sections: list[dict], start: float) -
                                      for k, name in enumerate(thumbs)],
               "posters": [f"a/{key}/posters/{i + 1:02d}.jpg" for i in range(len(sections))]}
     done.write_text(json.dumps(assets), encoding="utf-8")
-    for old in folder.iterdir():   # one render's assets at a time
-        if old.is_dir() and old.name != key:
-            shutil.rmtree(old, ignore_errors=True)
+    prune_assets(folder, key)
     return assets
 
 

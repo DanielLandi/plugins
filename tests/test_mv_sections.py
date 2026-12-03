@@ -729,3 +729,18 @@ def test_cli_notes_default_to_the_newest_render_and_group_the_rest(mv_ws, filed_
     assert main(["notes", spec_id, "--json", "--render", "reel"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert [g["render"] for g in data["renders"]] == ["reel"] and [x["text"] for x in data["notes"]] == ["red again"]
+
+
+def test_prune_assets_keeps_other_pages_filmstrips(tmp_path):
+    """Two pages of the same video (e.g. two languages) must not delete each other's filmstrip, finished or not."""
+    import os
+    now = 1_000_000.0
+    ages = {"mine": 0, "new1": 10, "new2": 20, "new3": 30, "old4": 7200, "old5": 9000, "young6": 60}
+    for name, age in ages.items():
+        d = tmp_path / name
+        d.mkdir()
+        os.utime(d, (now - age, now - age))
+    sections.prune_assets(tmp_path, "mine", now=now)
+    left = {d.name for d in tmp_path.iterdir()}
+    # the three newest others are kept; past them, only folders older than an hour go
+    assert left == {"mine", "new1", "new2", "new3", "young6"}
