@@ -28,8 +28,8 @@ website from here.
 ## Rules
 
 - **Public repo.** Never commit class material (slides, worksheets, student
-  work, teacher photos), student data, or API keys. Examples are generated
-  (`examples/make_sample_deck.py`).
+  work, teacher photos), student data, or API keys. Examples are generated or
+  written for the purpose, never copied from real material.
 - **Windows and macOS.** Skills call only
   `uv run "${CLAUDE_PLUGIN_ROOT}/scripts/lesson-videos.py" <command>`; no
   bash-only syntax in skills. Python passes `encoding="utf-8"` on every file

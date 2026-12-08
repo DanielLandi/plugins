@@ -1,6 +1,6 @@
 import re
 
-from conftest import PLUGIN, REPO
+from conftest import PLUGIN
 from lv import narrate, render, sfx
 from lv.cli import build_parser
 
@@ -45,10 +45,6 @@ def test_sample_chapter_renders(tmp_path, fake_speak, browser_ok, capsys):
     sheet = render.stills(ch, times)
     assert sheet.exists()
     assert "cue miss" not in capsys.readouterr().out
-
-
-def test_sample_deck_exists():
-    assert (REPO / "examples/water-cycle.pptx").exists()
 
 
 def test_skills_avoid_shell_specific_syntax():
