@@ -87,7 +87,7 @@ in a new session or on another day.
 `home --open` (Claude starts it for you) is one page on your own computer with every song and video and its
 stage. It is where you decide; Claude, in the terminal, does the work.
 
-![The home: a form to start a new video from a topic, a topic Claude is working on, and a card per video with its stage out of ten and what is waiting for you](../docs/images/music-video-home.jpg)
+![The home: a form to start a new video from a topic, a topic Claude is working on, and a card per video with its stage out of ten and what is waiting for you](docs/images/music-video-home.jpg)
 
 - **New video:** type what it is about (and anything else: genre, language). Claude writes the concept and two or
   three lyric options from it.
@@ -101,7 +101,7 @@ stage. It is where you decide; Claude, in the terminal, does the work.
   against your plan's downloads).
 - **Approve** a stage (with a note), or **Tell Claude** anything about the video.
 
-![A video on the home: its ten stages down the side, and the lyrics stage with three options side by side, one being picked with a note](../docs/images/music-video-home-lyrics.jpg)
+![A video on the home: its ten stages down the side, and the lyrics stage with three options side by side, one being picked with a note](docs/images/music-video-home-lyrics.jpg)
 
 Every button queues a **request** in the video's folder (`requests/`); nothing runs from the page itself. Claude
 keeps a watch on them while the home is open (`requests --wait`), says in the chat what it picked up, and the page
@@ -135,7 +135,7 @@ Claude picks the skill from what you ask; you can also name one.
 Each draft opens on the **sections page** (`sections <id> --open`), a page on your own computer laid out by the
 video's scenes:
 
-![The sections page: a strip with every section to scale on the song, and a card per section with its picture, its scene note in italics and its lyrics, the line being sung lit](../docs/images/music-video-sections-overview.jpg)
+![The sections page: a strip with every section to scale on the song, and a card per section with its picture, its scene note in italics and its lyrics, the line being sung lit](docs/images/music-video-sections-overview.jpg)
 
 - **Every section on one screen**, in song order, with a strip along the top that shows each one to scale on the
   song. Play any section on its own, **Play the flow** to run them in order, or **With neighbours** to see how a
@@ -153,7 +153,7 @@ video's scenes:
   for being old, so there is no need to clear notes away by hand. `notes <id>` gives Claude the newest render's new
   notes; `notes <id> --render <name>` another render's, and `notes <id> --all` every note, grouped by render.
 
-![A section opened: the frame being drawn on (a box), the drawing tools, the section's filmstrip and lyrics, and the notes panel with a saved note and its circled frame](../docs/images/music-video-sections-detail.jpg)
+![A section opened: the frame being drawn on (a box), the drawing tools, the section's filmstrip and lyrics, and the notes panel with a saved note and its circled frame](docs/images/music-video-sections-detail.jpg)
 
 *A demo song, "Paper Boats", whose five scenes are ffmpeg's own pattern generators (a gradient, a fractal, a game of
 life), with two notes left on it.*
@@ -163,7 +163,7 @@ a clip of the scene, or a **variant**. Claude builds two variants of a risky sce
 big moment), and **Make a variant** (V) asks it for one, with what to try. Side by side, a wipe, or flipping; frame
 by frame; and a note can go on either side, so Claude knows which version you mean.
 
-![Compare: one section in two versions side by side, the draft and a variant, with a note being written on the variant](../docs/images/music-video-sections-compare.jpg)
+![Compare: one section in two versions side by side, the draft and a variant, with a note being written on the variant](docs/images/music-video-sections-compare.jpg)
 
 The **review page** (`review <id> --open`) keeps every version of every scene. It plays any two of them together,
 lined up on the song: side by side, with a wipe, or flipping between them, frame by frame if you like. **Copy
@@ -181,7 +181,7 @@ Alignment gets most words there; the rest (a whispered word, a word after a long
 **timing editor**, a page on your own computer. The make skill offers it with the karaoke preview, or run
 `edit-timing <id> --open`.
 
-![The timing editor: the line being sung, each word's mark over the vocal waveform, and a spectrogram underneath](../docs/images/music-video-timing-editor.png)
+![The timing editor: the line being sung, each word's mark over the vocal waveform, and a spectrogram underneath](docs/images/music-video-timing-editor.png)
 
 *A demo line (spoken by macOS `say` over a synth chord), with "flicker," just moved and "Streetlights" selected.*
 

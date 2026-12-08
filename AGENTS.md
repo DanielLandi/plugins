@@ -61,11 +61,6 @@ uv run lesson-videos/scripts/lesson-videos.py --help
 See [`SERVICES.md`](./SERVICES.md) — update it in the same commit whenever a
 service dependency is added, removed, or re-keyed.
 
-## Frozen directories
-
-Anything under `docs/archive/` or any file with an `⚠️ ARCHIVED` banner is
-historical reference only — never a source of truth for current behavior.
-
 ## building-reconstruction ownership
 
 `building-reconstruction/` is the canonical public package (renamed from Batatais; the old folder is gone). Keep its

@@ -2,9 +2,7 @@ name: ci
 on:
   push:
     branches: [main, "feat/**"]
-    paths-ignore: ["docs/**"]
   pull_request:
-    paths-ignore: ["docs/**"]
   workflow_dispatch:
 
 # A newer push to the same branch cancels the run still going.
