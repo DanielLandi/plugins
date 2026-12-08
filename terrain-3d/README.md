@@ -14,6 +14,16 @@ Build a 3D model of real terrain and vegetation from a coordinate, and the piece
 The plugin holds only the general tools. Each place you model (its coordinates, outline, renders, page texts) stays in
 your own project folder.
 
+## Made with this plugin
+
+Two rural places in Brazil, built with this workflow and published on haik.world:
+
+- [Sítio Impossíveis da Serra](https://haik.world/models/impossiveis-da-serra/): explore the terrain, buildings and
+  farm lanes.
+- [Morada da Prata coffee farm](https://haik.world/models/batatais-terrain/): a countryside terrain study and film, with
+  a [walk through the coffee farm](https://haik.world/models/batatais-terrain/walk/) and its
+  [satellite, planting and canopy maps](https://haik.world/models/batatais-terrain/vegetation/).
+
 ## Requirements
 
 - [uv](https://docs.astral.sh/uv/) (it installs Python 3.11+ and the dependencies on first use: NumPy, Rasterio,

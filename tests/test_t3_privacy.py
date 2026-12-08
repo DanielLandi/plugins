@@ -13,6 +13,9 @@ from test_ev_privacy import _patterns, _text
 TERMS_FILE = REPO / ".private-terms-terrain.txt"
 ATTRIBUTION = {T3 / ".claude-plugin/plugin.json", T3 / "plugin.json", T3 / "LICENSE"}
 SKIP_DIRS = {"node_modules", ".venv", "__pycache__", ".pytest_cache"}
+# The README's "Made with this plugin" section links the two places the owner published on their own site (approved
+# 2026-12-08). Only that section of that one file is exempt; the names stay blocked everywhere else.
+SHOWCASE = re.compile(r"^## Made with this plugin\n.*?(?=^## )", re.M | re.S)
 PUBLIC = re.compile(r"github\.com/DanielLandi/plugins|DanielLandi/plugins|@daniellandi\b|marketplace (?:add|update) \w+")
 GENERIC = [
     (re.compile(r"/Users/|/home/[a-z]|[A-Za-z]:\\\\Users\\\\|/private/tmp"), "an absolute home path"),
@@ -48,6 +51,8 @@ def _hits(files, terms):
         if f in ATTRIBUTION:
             continue
         text = PUBLIC.sub("", _text(f)[0])
+        if f == T3 / "README.md":
+            text = SHOWCASE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
         name = f.relative_to(REPO) if f.is_relative_to(REPO) else f
         # Name the file and the line, never the term: the denylist itself stays private.
         for t in terms:
@@ -104,3 +109,12 @@ def test_scan_catches_a_planted_term(tmp_path):
     planted.write_text(f"a line with {term} in it\n", encoding="utf-8")
     hits = _hits([planted], _terms())
     assert hits and term not in hits[0]
+
+
+def test_only_the_readme_showcase_is_exempt(tmp_path):
+    showcase = "## Made with this plugin\n\n[Secret Farm](https://example.org/x/)\n\n## Install\nSecret Farm\n"
+    other = tmp_path / "notes.md"
+    other.write_text(showcase, encoding="utf-8")
+    terms = _patterns(["Secret Farm"])
+    assert _hits([other], terms) == [f"{other}:3"]  # another file: the showcase gives no cover
+    assert SHOWCASE.sub("", showcase) == "## Install\nSecret Farm\n"  # the README: only the section goes
