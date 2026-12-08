@@ -410,6 +410,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None, parser: argparse.ArgumentParser | None = None,
          handlers: dict | None = None) -> int:
+    # UTF-8 whatever the locale: on Windows a piped stdout is cp1252, so an accented folder name ("Vídeos") reached the
+    # caller as bytes it could not read. Line-buffered so a background run's progress shows as it is printed.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
+        except AttributeError:  # a replaced stream without reconfigure (some test captures)
+            pass
     args = (parser or build_parser()).parse_args(argv)
     try:
         return (handlers or HANDLERS)[args.command](args)

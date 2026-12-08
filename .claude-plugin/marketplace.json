@@ -32,7 +32,7 @@
       "name": "explainer-videos",
       "source": "./explainer-videos",
       "description": "Turn a topic into a narrated explainer video: research, script, narration, real assets, and a code-rendered video with subtitles in one or more languages.",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "category": "education"
     }
   ]

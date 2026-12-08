@@ -26,7 +26,7 @@ def test_new_video_copies_template_and_fills_slug(ev_ws):
     v = new_video(ev_ws, "sky-blue", "Why the sky is blue")
     assert v.cfg["slug"] == "sky-blue" and v.cfg["title"] == "Why the sky is blue"
     assert v.cfg["cap"] == 0.0 and v.cfg["fps"] == 30 and v.cfg["languages"] == ["en"]
-    assert v.cfg["plugin_version"] == "0.1.0"
+    assert v.cfg["plugin_version"] == "0.1.1"
     for name in ("brief.md", "sources.md", "script.md", "plan.md", "style.md", "scenes/index.ts", "holds/.keep"):
         assert (v.dir / name).exists()
     assert "__" not in (v.dir / "video.yaml").read_text(encoding="utf-8")
@@ -86,6 +86,20 @@ def test_cli_init_and_new_in_accented_path(run_ev, tmp_path):
     assert r.returncode == 0 and "Filmes finais" in r.stdout
     r = run_ev("new", "Bad Name", "--title", "T")
     assert r.returncode == 2 and r.stderr.startswith("error:")
+
+
+def test_cli_prints_utf8_even_when_the_locale_is_not(run_ev, tmp_path):
+    # On Windows a piped stdout uses the ANSI code page (cp1252), so `where` printed "Vídeos" as the byte 0xED and the
+    # caller reading UTF-8 got nothing (subprocess's reader thread died: stdout None). PYTHONIOENCODING simulates it.
+    import os
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252"}
+    home = tmp_path / "Vídeos" / "Meus Explainers"
+    assert run_ev("init", "--path", home, "--results-dir", tmp_path / "Filmes finais", env=env).returncode == 0
+    assert run_ev("new", "sky-blue", "--title", "Why the sky is blue", env=env).returncode == 0
+    r = run_ev("where", "sky-blue", env=env)
+    assert r.returncode == 0 and "Vídeos" in r.stdout
+    r = run_ev("new", "Água", "--title", "T", env=env)
+    assert r.returncode == 2 and "Água" in r.stderr
 
 
 def test_title_with_quote_backslash_colon_round_trips(ev_ws):
