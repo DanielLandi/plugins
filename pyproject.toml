@@ -23,8 +23,8 @@ dev = ["pytest>=8", "pytest-timeout>=2.3"]
 package = false
 
 [tool.pytest.ini_options]
-pythonpath = ["lesson-videos/scripts", "music-video/scripts"]
+pythonpath = ["lesson-videos/scripts", "music-video/scripts", "explainer-videos/scripts"]
 testpaths = ["tests"]
-markers = ["studio: needs the installed video engine (music-video doctor)"]
-addopts = "-m 'not studio'"
+markers = ["studio: needs the installed video engine (music-video doctor)", "engine: needs the installed explainer-videos engine (explainer-videos doctor)"]
+addopts = "-m 'not studio and not engine'"
 filterwarnings = ["ignore:builtin type .* has no __module__ attribute:DeprecationWarning"]

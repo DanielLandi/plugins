@@ -1,7 +1,7 @@
 # plugins
 
 Public Claude Code marketplace `daniellandi`. It holds `lesson-videos` (narrated study videos), `music-video`
-(theme → Suno song → code-rendered music video) and `batatais` (a Blender reconstruction workflow, also usable in
+(theme → Suno song → code-rendered music video), `explainer-videos` (topic → narrated explainer video) and `batatais` (a Blender reconstruction workflow, also usable in
 Codex). Users install with
 `/plugin marketplace add DanielLandi/plugins` then
 `/plugin install lesson-videos@daniellandi`.
@@ -88,3 +88,19 @@ Batatais manifests and its marketplace version together when the package changes
 - **The engine's own gate** (needs the engine installed once):
   `uv run music-video/scripts/music-video.py doctor`, then `npm test` in the engine folder it prints, and
   `uv run pytest -m studio -q` (a fresh workspace renders a still). The plain `uv run pytest -q` skips it.
+
+## explainer-videos
+
+- **macOS-first.** Skills call only `uv run "${CLAUDE_PLUGIN_ROOT}/scripts/explainer-videos.py" <command>`; no
+  `$(`, `&&`, `||`, `cd`, `export` or line-continuation backslashes in skill shell lines.
+- **Version bump:** `explainer-videos/.claude-plugin/plugin.json`, its `.claude-plugin/marketplace.json` entry and
+  `explainer-videos/scripts/explainer/__init__.py` agree; `tests/test_ev_packaging.py` checks them.
+- **Privacy:** the plugin and its tests (`tests/test_ev_*.py`, `tests/ev_*.py`) contain nothing personal: no owner
+  name, home paths, private project names or reference-film content. `tests/test_ev_privacy.py` scans them with the
+  local, gitignored `.private-terms.txt` plus generic checks for home paths, emails and tokens. A publish runs
+  `EV_PUBLISH=1 uv run pytest -q`, which fails without the denylist.
+- **Folders:** project (`EXPLAINER_VIDEOS_HOME`), install (`~/Library/Application Support/explainer-videos/`: the
+  engine), work (`~/Library/Caches/explainer-videos/work/`), results (`~/Movies/Explainers`). Nothing is written
+  into the plugin folder. Test overrides: `EV_SETTINGS`, `EV_INSTALL_DIR`, `EV_CACHE_DIR`.
+- **The engine's own gate** (needs the engine installed once): `uv run pytest -m engine -q`. The plain
+  `uv run pytest -q` skips it.

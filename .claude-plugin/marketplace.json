@@ -27,6 +27,13 @@
       "description": "Turn a theme into a music video: lyrics, a song from your own Suno account, word timings, and a code-rendered 2D/3D video.",
       "version": "0.14.2",
       "category": "productivity"
+    },
+    {
+      "name": "explainer-videos",
+      "source": "./explainer-videos",
+      "description": "Turn a topic into a narrated explainer video: research, script, narration, real assets, and a code-rendered video with subtitles in one or more languages.",
+      "version": "0.1.0",
+      "category": "education"
     }
   ]
 }

@@ -1,0 +1,17 @@
+slug: sky-blue
+title: Why the sky is blue
+plugin_version: 0.1.0
+fps: 30
+languages:
+- en
+voice:
+  id: EXAVITQu4vr4xnSDxMaL
+  name: Sarah
+  speed: 0.9
+  wpm: 162
+cap: 3.0
+takes:
+  en:
+    1: 1
+    2: 2
+    3: 2

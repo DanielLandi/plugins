@@ -1,0 +1,12 @@
+slug: __SLUG__
+title: "__TITLE__"
+plugin_version: "__VERSION__"
+fps: 30
+languages: [en]
+voice:
+  id: ""
+  name: ""
+  speed: 1.0
+# Most you allow this video to spend on paid calls, in US dollars. 0 refuses every paid call.
+cap: 0.0
+takes: {}

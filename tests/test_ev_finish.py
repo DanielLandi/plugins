@@ -1,0 +1,241 @@
+import json
+
+import pytest
+
+from explainer import finish
+from explainer.errors import EVError
+from test_ev_timeline import script_of, video
+
+FPS = 30
+
+
+def tl(paras_by_scene, total):
+    """A timeline whose scenes start at the given frames; paras are (audioFrom, audioFrames) in the scene."""
+    scenes = []
+    for start, paras in paras_by_scene:
+        scenes.append({"id": len(scenes) + 1, "start": start,
+                       "paras": [{"audioFrom": a, "audioFrames": n, "end": a + n} for a, n in paras]})
+    return {"fps": FPS, "total": total, "scenes": scenes}
+
+
+def test_voice_gaps_from_timeline():
+    # speech 1-3 s and 10-12 s (scene 1, 0 s) and 20-22 s (scene 2 starts at 15 s): the head is 1 s (too short to
+    # swell), the gaps 3-10 s and 12-20 s count, and the tail 22-30 s counts.
+    t = tl([(0, [(30, 60), (300, 60)]), (450, [(150, 60)])], 30 * FPS)
+    assert finish.voice_gaps(t) == [(3.0, 10.0), (12.0, 20.0), (22.0, 30.0)]
+
+
+def test_voice_gaps_ignore_pauses_shorter_than_the_minimum():
+    t = tl([(0, [(0, 30), (60, 30)])], 5 * FPS)  # speech 0-1 s and 2-3 s: 1 s apart; the tail 3-5 s is 2 s
+    assert finish.voice_gaps(t) == []
+
+
+def test_swell_filter_shape():
+    expr = finish.swell_filter([(3.0, 10.0), (22.0, 30.0)])
+    assert expr.startswith("volume='pow(10,") and expr.endswith("eval=frame")
+    assert "3.300" in expr and "9.700" in expr      # first gap: rise starts 0.3 s in, fall ends 0.3 s before the end
+    assert "22.300" in expr and "29.700" in expr
+    assert "12.0*" in expr                          # the swell's height in dB
+    assert finish.swell_filter([]) == "volume='pow(10,12.0*(0)/20)':eval=frame"
+
+
+def test_output_names_with_lang_and_as(ev_ws):
+    v = video(ev_ws, script_of(("Blue", ["The sky is blue."])), languages=("en", "pt-BR"))
+    assert finish.music_path(v, "pt-BR", None).name == "sky.pt-BR.music.mp4"
+    assert finish.music_path(v, None, None).name == "sky.music.mp4"
+    assert finish.music_path(v, None, "sky.next").name == "sky.next.music.mp4"
+    assert finish.music_path(v, "pt-BR", "sky.next").name == "sky.next.pt-BR.music.mp4"
+    assert finish.music_path(v, "pt-BR", None).parent == v.results
+
+
+def test_render_refuses_without_timeline(ev_ws):
+    v = video(ev_ws, script_of(("Blue", ["The sky is blue."])))
+    with pytest.raises(EVError, match=r"no timeline\.json yet: run `timeline sky`"):
+        finish.render(v, "final", None, None)
+    with pytest.raises(EVError, match="timeline"):
+        finish.music(v, v.dir / "bed.mp3", None, None)
+
+
+def test_audio_needs_an_earlier_final(ev_ws):
+    v = video(ev_ws, script_of(("Blue", ["The sky is blue."])))
+    (v.dir / "timeline.json").write_text(json.dumps(tl([(0, [(0, 30)])], 30)), encoding="utf-8")
+    with pytest.raises(EVError, match="final"):
+        finish.render(v, "audio", None, None)
+
+
+def test_measure_parses_ebur128_summary(monkeypatch, tmp_path):
+    summary = ("[Parsed_ebur128_0 @ 0x1] Summary:\n\n  Integrated loudness:\n    I:         -14.2 LUFS\n"
+               "    Threshold: -24.2 LUFS\n\n  Loudness range:\n    LRA:         3.0 LU\n\n  True peak:\n"
+               "    Peak:       -1.7 dBFS\n")
+    class R:
+        returncode, stderr = 0, summary
+    monkeypatch.setattr(finish.subprocess, "run", lambda *a, **k: R)
+    monkeypatch.setattr(finish.shutil, "which", lambda n: "/x/" + n)
+    f = tmp_path / "a.mp4"
+    f.write_bytes(b"x")
+    assert finish.measure(f) == (-14.2, -1.7)
+
+
+
+def test_measure_command_prints_length_too(monkeypatch, tmp_path, capsys):
+    # The acceptance check compares a render's length with the one before it, so `measure` prints it.
+    from explainer import cli
+    summary = "Summary:\n  I:  -14.0 LUFS\n  Peak:  -1.7 dBFS\n"
+
+    class R:
+        returncode = 0
+
+        def __init__(self, cmd):
+            self.stdout = json.dumps({"format": {"duration": "125.504"}}) if "ffprobe" in cmd[0] else ""
+            self.stderr = "" if "ffprobe" in cmd[0] else summary
+    monkeypatch.setattr(finish.subprocess, "run", lambda cmd, **k: R(cmd))
+    monkeypatch.setattr(finish.shutil, "which", lambda n: "/x/" + n)
+    f = tmp_path / "a.mp4"
+    f.write_bytes(b"x")
+    assert cli.main(["measure", str(f)]) == 0
+    assert capsys.readouterr().out.strip() == "2:05.50 (125.50 s), -14.0 LUFS, true peak -1.7 dBTP"
+
+def _fake_engine(monkeypatch, returncode=0):
+    """Replace the Remotion run: it writes its --out file (a partial one when it fails) and returns returncode."""
+    from contextlib import contextmanager
+
+    @contextmanager
+    def fake(video, lang):
+        yield video.work, None, {}
+    monkeypatch.setattr(finish, "_engine", fake)
+    monkeypatch.setattr(finish.engine, "tool", lambda rt, name: ["tool"])
+
+    def run_node(cmd, cwd, env):
+        out = cmd[cmd.index("--out") + 1]
+        open(out, "wb").write(b"raw")
+        return returncode
+    monkeypatch.setattr(finish.engine, "run_node", run_node)
+    passes = []
+    monkeypatch.setattr(finish, "loudnorm", lambda src, dst, target: passes.append((src.name, dst.name)))
+    return passes
+
+
+def _ready(ev_ws):
+    v = video(ev_ws, script_of(("Blue", ["The sky is blue."])))
+    (v.dir / "timeline.json").write_text(json.dumps(tl([(0, [(0, 30)])], 30)), encoding="utf-8")
+    return v
+
+
+def test_audio_without_as_leaves_another_name_alone(ev_ws, monkeypatch):
+    v = _ready(ev_ws)
+    passes = _fake_engine(monkeypatch)
+    finish.render(v, "final", None, "sky.next")
+    with pytest.raises(EVError, match="final"):
+        finish.render(v, "audio", None, None)  # sky.mp4 has no render of its own
+    assert [dst for _src, dst in passes] == ["sky.next.mp4"]
+    finish.render(v, "audio", None, "sky.next")
+    assert [dst for _src, dst in passes] == ["sky.next.mp4", "sky.next.mp4"]
+
+
+def test_failed_render_leaves_no_raw(ev_ws, monkeypatch):
+    v = _ready(ev_ws)
+    passes = _fake_engine(monkeypatch, returncode=1)
+    with pytest.raises(EVError, match="render failed"):
+        finish.render(v, "final", None, None)
+    assert not list(v.work.glob("*raw*")) and not passes
+    with pytest.raises(EVError, match="final"):
+        finish.render(v, "audio", None, None)
+
+
+def _failing_ffmpeg(monkeypatch, fail=True):
+    """ffmpeg that writes part of its output file (the last argument), then fails or finishes."""
+    monkeypatch.setattr(finish.shutil, "which", lambda n: "/x/" + n)
+    runs = []
+
+    def run(cmd, what):
+        runs.append(cmd[-1])
+        open(cmd[-1], "wb").write(b"half a file")
+        if fail:
+            raise EVError(f"{what} failed: disk full")
+    monkeypatch.setattr(finish, "_run", run)
+    return runs
+
+
+def test_a_failed_loudness_pass_leaves_the_film_byte_identical(tmp_path, monkeypatch):
+    monkeypatch.setattr(finish, "_loudnorm_stats", lambda src, target: dict.fromkeys(
+        ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset"), "0"))
+    runs = _failing_ffmpeg(monkeypatch)
+    film = tmp_path / "sky.mp4"
+    film.write_bytes(b"the published film")
+    with pytest.raises(EVError, match="disk full"):
+        finish.loudnorm(tmp_path / "raw.mp4", film, -14.0)
+    assert film.read_bytes() == b"the published film"
+    assert runs == [str(tmp_path / "sky.part.mp4")] and sorted(p.name for p in tmp_path.iterdir()) == ["sky.mp4"]
+    _failing_ffmpeg(monkeypatch, fail=False)
+    finish.loudnorm(tmp_path / "raw.mp4", film, -14.0)
+    assert film.read_bytes() == b"half a file" and sorted(p.name for p in tmp_path.iterdir()) == ["sky.mp4"]
+
+
+def _music_ready(ev_ws, monkeypatch, tmp_path):
+    v = _ready(ev_ws)
+    monkeypatch.setattr(finish, "_duration", lambda f: 60.0)
+    monkeypatch.setattr(finish, "_bed_start", lambda bed: 0.0)
+    v.results.mkdir(parents=True, exist_ok=True)
+    for name in ("sky.mp4", "sky.next.mp4"):
+        (v.results / name).write_bytes(b"film")
+    bed = tmp_path / "bed.mp3"
+    bed.write_bytes(b"bed")
+    return v, bed
+
+
+def test_a_failed_music_mix_leaves_the_music_film_byte_identical(ev_ws, monkeypatch, tmp_path):
+    v, bed = _music_ready(ev_ws, monkeypatch, tmp_path)
+    old = v.results / "sky.next.music.mp4"
+    old.write_bytes(b"the published music film")
+    runs = _failing_ffmpeg(monkeypatch)
+    with pytest.raises(EVError, match="disk full"):
+        finish.music(v, bed, None, "sky.next")
+    assert old.read_bytes() == b"the published music film"
+    assert runs == [str(v.results / "sky.next.music.part.mp4")] and not list(v.results.glob("*.part.mp4"))
+
+
+def test_music_over_a_published_music_film_needs_replace(ev_ws, monkeypatch, tmp_path):
+    v, bed = _music_ready(ev_ws, monkeypatch, tmp_path)
+    (v.results / "sky.music.mp4").write_bytes(b"published")
+    runs = _failing_ffmpeg(monkeypatch, fail=False)
+    with pytest.raises(EVError, match=r"sky\.music\.mp4.*--as.*--replace"):
+        finish.music(v, bed, None, None)
+    assert runs == [] and (v.results / "sky.music.mp4").read_bytes() == b"published"
+    assert finish.music(v, bed, None, None, replace=True) == v.results / "sky.music.mp4"
+    assert (v.results / "sky.music.mp4").read_bytes() == b"half a file"
+
+
+def test_final_over_a_published_film_is_refused_without_as_or_replace(ev_ws, monkeypatch):
+    v = _ready(ev_ws)
+    passes = _fake_engine(monkeypatch)
+    v.results.mkdir(parents=True, exist_ok=True)
+    (v.results / "sky.mp4").write_bytes(b"published")
+    with pytest.raises(EVError, match=r"sky\.mp4 is already published.*--as <new name>.*--replace"):
+        finish.render(v, "final", None, None)
+    assert passes == [] and not list(v.work.glob("*raw*"))  # refused before rendering
+    (v.results / "sky.next.mp4").write_bytes(b"an earlier try")
+    finish.render(v, "final", None, "sky.next")  # --as may overwrite its own name
+    finish.render(v, "final", None, None, replace=True)
+    assert [dst for _src, dst in passes] == ["sky.next.mp4", "sky.mp4"]
+    with pytest.raises(EVError, match="--replace"):
+        finish.render(v, "audio", None, None)
+    finish.render(v, "audio", None, None, replace=True)
+    finish.render(v, "rough", None, None)  # a rough cut is not published
+    (v.results / "sky.rough.mp4").write_bytes(b"old rough")
+    finish.render(v, "rough", None, None)
+    assert [dst for _src, dst in passes][2:] == ["sky.mp4", "sky.rough.mp4", "sky.rough.mp4"]
+
+
+def test_render_command_passes_replace(ev_ws, monkeypatch, tmp_path):
+    from explainer import cli
+    monkeypatch.setenv("EXPLAINER_VIDEOS_HOME", str(ev_ws.root))
+    _ready(ev_ws)
+    seen = []
+    monkeypatch.setattr(finish, "render", lambda v, what, lang, name, replace=False: seen.append(replace) or tmp_path / "x.mp4")
+    monkeypatch.setattr(finish, "music", lambda v, bed, lang, name, replace=False: seen.append(replace) or tmp_path / "x.mp4")
+    monkeypatch.setattr(finish, "sheets", lambda *a, **k: [])
+    monkeypatch.setattr(finish, "measure", lambda f: (-14.0, -1.6))
+    assert cli.main(["render", "sky", "final"]) == 0
+    assert cli.main(["render", "sky", "final", "--replace"]) == 0
+    assert cli.main(["render", "sky", "music", "bed.mp3", "--replace"]) == 0
+    assert seen == [False, True, True]

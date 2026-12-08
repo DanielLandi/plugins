@@ -14,6 +14,9 @@
 | npm registry, Remotion's headless-browser CDN, PyPI and the alignment models' hubs (first run) | `music-video` `doctor`, `align` | none | free |
 | slide2video.com (decks come down; videos, captions, stills and timing go up) | `lv/site.py`, `lv/worker.py` (`pair`, `worker`) | a per-Mac device token in the macOS Keychain (service `slide2video`), created by pairing | free (invite-only site run by the maintainer) |
 | OpenGameArt (`opengameart.org`), CC0 mirror of pixiv's VRoid β sample avatars | `music-video` `doctor`, `avatars install` (`scripts/musicvideo/avatars.py`); files checked against pinned sha256 | none | free |
+| ElevenLabs text-to-speech (`api.elevenlabs.io`) | `explainer-videos/scripts/explainer/…` (narration) | `ELEVENLABS_API_KEY`, supplied by each user in `~/.explainer-videos/keys.env` | the user |
+| Gemini API (`generativelanguage.googleapis.com`) | `explainer-videos/scripts/explainer/…` (music, generated images) | `GEMINI_API_KEY`, same file | the user |
+| Wikimedia Commons (`commons.wikimedia.org`) | `explainer-videos/scripts/explainer/…` (asset search and download) | none | free |
 | Poly Pizza (`poly.pizza`) | source of `music-video/studio/assets/models` (CC0), no runtime use | none | free |
 
 The repo itself holds no keys.

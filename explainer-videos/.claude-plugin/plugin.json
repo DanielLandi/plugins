@@ -1,0 +1,9 @@
+{
+  "name": "explainer-videos",
+  "version": "0.1.0",
+  "description": "Turn a topic into a narrated explainer video: research, script, narration, real assets, and a code-rendered video with subtitles in one or more languages.",
+  "author": { "name": "Daniel Landi" },
+  "homepage": "https://github.com/DanielLandi/plugins/tree/main/explainer-videos",
+  "license": "MIT",
+  "keywords": ["explainer", "video", "remotion", "narration", "elevenlabs", "education"]
+}
