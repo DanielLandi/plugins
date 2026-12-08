@@ -21,8 +21,9 @@
 
 The repo itself holds no keys.
 
-`batatais` is an instruction-only plugin with no runtime service or API key. Its
-workflow recommends public OpenStreetMap/Overpass queries and photographic research
-(including Street View), and optional licensed textures from sources such as Poly
-Haven. The user's agent makes those requests during a reconstruction; installation
-only downloads the plugin from GitHub and does not contact those services.
+`building-reconstruction` (and its alias `batatais`) is an instruction-only plugin with no runtime service or API
+key. Its workflow recommends public OpenStreetMap/Overpass queries, photographic research (street-level imagery such
+as Google Street View, Mapillary or KartaView; Wikimedia Commons), public elevation models for sloped sites, and
+optional licensed textures from sources such as Poly Haven. The user's agent makes those requests during a
+reconstruction; installation only downloads the plugin from GitHub (the `install.sh` scripts fetch its files from
+`raw.githubusercontent.com`) and does not contact those services.

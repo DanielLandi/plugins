@@ -1,0 +1,17 @@
+{
+  "name": "building-reconstruction",
+  "version": "1.0.0",
+  "description": "Reconstruct a real building and its surroundings in Blender from maps and photographic evidence, using reproducible Python scripts.",
+  "author": {
+    "name": "Daniel Landi"
+  },
+  "homepage": "https://github.com/DanielLandi/plugins/tree/main/building-reconstruction",
+  "license": "MIT",
+  "keywords": [
+    "blender",
+    "architecture",
+    "reconstruction",
+    "openstreetmap",
+    "buildings"
+  ]
+}

@@ -1,7 +1,7 @@
 {
   "name": "batatais",
-  "version": "1.0.1",
-  "description": "Reconstruct Batatais in Blender from maps and photographic evidence using reproducible Python scripts.",
+  "version": "2.0.0",
+  "description": "Renamed to building-reconstruction. This alias keeps existing installs working and points them to the new plugin.",
   "author": {
     "name": "Daniel Landi"
   },
@@ -11,6 +11,7 @@
     "blender",
     "architecture",
     "batatais",
-    "reconstruction"
+    "reconstruction",
+    "alias"
   ]
 }
