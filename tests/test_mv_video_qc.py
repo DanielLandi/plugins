@@ -293,9 +293,25 @@ def test_a_flash_inside_a_declared_hold_passes(media):
 # designed hold over the fault lets it through.
 BOX = "drawbox=x=120:y=90:w=48:h=48:color=0xf0d070:t=fill"
 # A still set with one small thing drifting across it (still enough for freezedetect: these tests read only the
-# motion scans).
-STILL_BG = ("color=c=0x3a4a5a:size=320x240:rate=30:duration=4,drawgrid=w=40:h=40:t=2:c=0x8090a0,"
-            "drawbox=x='10+20*t':y=200:w=10:h=10:color=white:t=fill")
+# motion scans). The dot is overlaid, not drawn with drawbox: in drawbox `t` is the thickness, not the time, so
+# x='10+20*t' with t=fill overflowed: ffmpeg 9.0 silently drew no dot and ffmpeg 9.1 refuses the graph.
+STILL_BG = ("color=c=0x3a4a5a:size=320x240:rate=30:duration=4,drawgrid=w=40:h=40:t=2:c=0x8090a0[bg];"
+            "color=c=white:size=10x10:rate=30:duration=4[dot];[bg][dot]overlay=x='10+20*t':y=200")
+
+
+def bright_columns(src, frame, row=205):
+    """The columns of one row of one frame of a lavfi source that are near white."""
+    out = subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", src, "-vf", f"select=eq(n\\,{frame})",
+                          "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                         capture_output=True, check=True).stdout
+    width = 320
+    return [x for x in range(width) if out[row * width + x] > 200]
+
+
+def test_the_still_set_really_has_a_drifting_dot(media):  # media: skips without ffmpeg
+    # The fixture must do what its comment says, on every ffmpeg: a 10-pixel dot moving 20 px a second.
+    assert bright_columns(STILL_BG, 0) == list(range(10, 20))
+    assert bright_columns(STILL_BG, 60) == list(range(50, 60))
 
 
 def planted(media, name, vf, src=f"{SRC}:duration=4"):
