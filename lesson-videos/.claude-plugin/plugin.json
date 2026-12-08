@@ -1,7 +1,7 @@
 {
   "name": "lesson-videos",
-  "version": "1.0.7",
-  "description": "Turn a slide deck into narrated, animated study videos, one per chapter, with captions, test tips and an end-of-video quiz.",
+  "version": "1.0.8",
+  "description": "Moved: lesson-videos is no longer updated. Use the slide2video plugin instead (/plugin marketplace add slide2video/slide2video-plugin).",
   "author": { "name": "Daniel Landi" },
   "homepage": "https://github.com/DanielLandi/plugins/tree/main/lesson-videos",
   "license": "MIT",
