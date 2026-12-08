@@ -7,7 +7,7 @@ generate every object, so the model can be rebuilt, corrected and extended.
 
 The worked example is the Igreja Matriz de Batatais (Brazil), its two praças and the
 streets around them; see the [published reconstructions](https://haik.world/models/batatais/about/).
-This plugin was called `batatais` until version 1.0.1. The old name has been removed;
+This plugin was called `batatais` until December 2026. The old name has been removed;
 install `building-reconstruction` instead (and `/plugin uninstall batatais@daniellandi` if
 you still have it).
 
@@ -15,6 +15,17 @@ This plugin contains instructions, not a model, generators, photographs or `.ble
 files. Your agent writes a new reconstruction for your site. Blender and an agent with
 file and command access are needed to build; Blender MCP is optional. Installation does
 not install Blender or any addon, or start a render.
+
+## Made with this plugin
+
+Two reconstructions of the Igreja Matriz de Batatais from the same brief, published on haik.world:
+
+- [Fable](https://haik.world/models/batatais/about/fable/): building a procedural city in Blender with AI, with a
+  flight from the church garden to the town horizon.
+- [Astra](https://haik.world/models/batatais/about/astra/): Batatais rebuilt from the references, from the garden to
+  the streets around it.
+
+Explore either one in the [3D viewer](https://haik.world/models/batatais/).
 
 ## Claude Code
 
