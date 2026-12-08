@@ -91,4 +91,4 @@ rebuilt by `commons get` and `art`.
 From the repository root, `uv run pytest -q` runs the tests. The engine tests need the engine installed
 (`doctor`) and run with `uv run pytest -m engine -q`. A change that teachers or viewers would notice bumps the
 version in `plugin.json`, the marketplace entry and `scripts/explainer/__init__.py`. Keep the plugin free of
-personal names, home paths and keys; `tests/test_ev_privacy.py` checks this.
+personal names, home paths and keys; `tests/explainer-videos/test_ev_privacy.py` checks this.

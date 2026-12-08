@@ -32,8 +32,7 @@ def _files():
     for f in sorted(T3.rglob("*")):
         if f.is_file() and not SKIP_DIRS & set(f.relative_to(T3).parts):
             yield f
-    tests = REPO / "tests"
-    yield from sorted([*tests.glob("test_t3_*.py"), *tests.glob("t3_*.py")])
+    yield from sorted((REPO / "tests" / "terrain-3d").rglob("*.py"))
 
 
 def _terms():

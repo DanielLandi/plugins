@@ -1,6 +1,6 @@
 """The installed engine end to end: a new video type-checks and renders stills at its cues, in two languages.
 
-Run with `uv run pytest -q -m engine tests/test_ev_engine_e2e.py`. The engine is installed once per run into a
+Run with `uv run pytest -q -m engine tests/explainer-videos/test_ev_engine_e2e.py`. The engine is installed once per run into a
 temporary install folder; its packages are seeded from music-video's installed engine when the pins match."""
 import json
 import os

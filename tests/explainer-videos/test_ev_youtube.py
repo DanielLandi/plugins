@@ -348,7 +348,7 @@ def test_cli_youtube_registered(run_ev):
 
 @pytest.mark.engine
 def test_thumbs_render_through_the_engine(ev_ws, engine_env):
-    """Needs the installed engine: `uv run pytest -q -m engine tests/test_ev_youtube.py`."""
+    """Needs the installed engine: `uv run pytest -q -m engine tests/explainer-videos/test_ev_youtube.py`."""
     from PIL import Image
     v = lever_video(ev_ws)
     files = youtube.thumbs(v, None)

@@ -25,7 +25,14 @@ dev = ["pytest>=8", "pytest-timeout>=2.3"]
 package = false
 
 [tool.pytest.ini_options]
-pythonpath = ["lesson-videos/scripts", "music-video/scripts", "explainer-videos/scripts", "terrain-3d/scripts"]
+# The tests sit in one folder per plugin (tests/<plugin>/), with tests/conftest.py shared by all. Every test folder is
+# on the path, so a helper (`from t3_helpers import T3`, `from test_ev_privacy import _patterns`) or a fixture module in
+# conftest's pytest_plugins resolves whichever folder runs; test file names must stay unique across the folders.
+pythonpath = [
+  "lesson-videos/scripts", "music-video/scripts", "explainer-videos/scripts", "terrain-3d/scripts",
+  "tests", "tests/lesson-videos", "tests/music-video", "tests/explainer-videos", "tests/building-reconstruction",
+  "tests/terrain-3d",
+]
 testpaths = ["tests"]
 markers = ["studio: needs the installed video engine (music-video doctor)", "engine: needs the installed explainer-videos engine (explainer-videos doctor)"]
 addopts = "-m 'not studio and not engine'"

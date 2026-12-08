@@ -29,7 +29,7 @@ describe('scheduleLines', () => {
   });
 });
 
-// Parity with tests/test_video_preview.py::test_line_spans_tight_lines_clamp_and_chain (and the 0.1 s floor case):
+// Parity with tests/music-video/test_mv_video_preview.py::test_line_spans_tight_lines_clamp_and_chain (and the 0.1 s floor case):
 // the draft preview (Python) and the studio (TypeScript) must show each line over the same span.
 describe('scheduleLines parity with line_spans', () => {
   it('gives the exact spans of the Python tight-lines test', () => {

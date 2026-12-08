@@ -27,7 +27,7 @@ GENERIC = [
 def _files():
     for root in ROOTS:
         yield from sorted(f for f in root.rglob("*") if f.is_file())
-    yield from sorted((REPO / "tests").glob("test_br_*.py"))
+    yield from sorted((REPO / "tests" / "building-reconstruction").rglob("*.py"))
 
 
 def _terms():

@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from conftest import REPO
 from musicvideo.cli import main
 from musicvideo.workspace import load_workspace
 from musicvideo.errors import MVError
@@ -267,5 +268,5 @@ def test_cli_summary_reports_onsets(mv_ws, filed_song, monkeypatch, capsys):
 
 
 def test_the_template_switches_onsets_on():
-    template = Path(__file__).parents[1] / "music-video" / "studio" / "template" / "video.yaml"
+    template = REPO / "music-video" / "studio" / "template" / "video.yaml"
     assert yaml.safe_load(template.read_text(encoding="utf-8"))["onsets"] is True

@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from conftest import REPO
 from explainer import build, engine
 from explainer.errors import EVError
 from explainer.video import load_video, new_video
@@ -283,7 +284,7 @@ REFERENCE_FRAGMENTS = [base64.b64decode(x).decode("utf-8") for x in (
 
 
 def test_no_reference_film_fragments_in_the_plugin():
-    root = Path(__file__).resolve().parents[1] / "explainer-videos"
+    root = REPO / "explainer-videos"
     hits = []
     for f in sorted(root.rglob("*")):
         if not f.is_file() or "node_modules" in f.parts or f.name == "package-lock.json":

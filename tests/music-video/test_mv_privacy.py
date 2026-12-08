@@ -7,10 +7,10 @@ import pytest
 
 from conftest import REPO
 
-EV = REPO / "explainer-videos"
+MV = REPO / "music-video"
 TERMS_FILE = REPO / ".private-terms.txt"
 # The repo owner's public attribution, as in the other plugins.
-ATTRIBUTION = {EV / ".claude-plugin/plugin.json", EV / "LICENSE"}
+ATTRIBUTION = {MV / ".claude-plugin/plugin.json", MV / "LICENSE"}
 SKIP_DIRS = {"node_modules", ".venv", "__pycache__", ".pytest_cache"}
 # The marketplace's public address (install lines, homepage) is the repo owner's handle, not private data.
 PUBLIC = re.compile(r"github\.com/DanielLandi/plugins|DanielLandi/plugins|@daniellandi\b|marketplace (?:add|update) \w+")
@@ -22,17 +22,16 @@ GENERIC = [
 
 
 def _files():
-    for f in sorted(EV.rglob("*")):
-        if f.is_file() and not SKIP_DIRS & set(f.relative_to(EV).parts):
+    for f in sorted(MV.rglob("*")):
+        if f.is_file() and not SKIP_DIRS & set(f.relative_to(MV).parts):
             yield f
     # The plugin's tests are public too, this scanner included.
-    tests = REPO / "tests"
-    yield from sorted([*tests.glob("test_ev_*.py"), *tests.glob("ev_*.py")])
+    yield from sorted((REPO / "tests" / "music-video").rglob("*.py"))
 
 
 def _terms():
     if not TERMS_FILE.is_file():
-        if os.environ.get("EV_PUBLISH"):
+        if os.environ.get("MV_PUBLISH"):
             pytest.fail(f"{TERMS_FILE.name} is missing: the publish check needs the denylist")
         warnings.warn(f"{TERMS_FILE.name} missing: the denylist scan is skipped (generic checks still run)")
         return []
@@ -103,15 +102,15 @@ def test_no_private_terms():
 
 def test_tests_are_scanned_too():
     names = {f.name for f in _files()}
-    assert {"ev_fixtures.py", "test_ev_packaging.py", "test_ev_privacy.py"} <= names
-    # and the plugin itself: its code and docs
-    assert {"cli.py", "README.md"} <= names
+    assert {"mv_fixtures.py", "test_mv_workspace.py", "test_mv_privacy.py"} <= names
+    # and the plugin itself: its code, skills and engine
+    assert {"cli.py", "SKILL.md", "web.ts", "README.md"} <= names
 
 
 def test_no_paths_emails_or_tokens():
     hits = []
     for f in _files():
-        if f.name == "test_ev_privacy.py":
+        if f.name == "test_mv_privacy.py":
             continue  # it spells out the patterns it looks for; the denylist scan still covers it
         text, is_text = _text(f)
         if not is_text:

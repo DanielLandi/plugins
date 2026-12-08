@@ -1,6 +1,6 @@
 """Render, loudness and the music mix on a real (3-second) film.
 
-Run with `uv run pytest -q -m engine tests/test_ev_finish_e2e.py`. The engine is installed once per run into a
+Run with `uv run pytest -q -m engine tests/explainer-videos/test_ev_finish_e2e.py`. The engine is installed once per run into a
 temporary install folder; its packages are seeded from music-video's installed engine when the pins match."""
 import json
 import os
