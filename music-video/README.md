@@ -11,8 +11,9 @@ timings, and a code-rendered 2D/3D video with subtitles, a 9:16 cut and a thumbn
 
 ## Made with this plugin
 
-- [The Human Garden](https://www.youtube.com/watch?v=iyNLj5MN8Bg)
-- [A second music video](https://www.youtube.com/watch?v=3s37fOSPp4w)
+|   |   |
+|---|---|
+| <a href="https://www.youtube.com/watch?v=iyNLj5MN8Bg"><img src="https://img.youtube.com/vi/iyNLj5MN8Bg/mqdefault.jpg" width="320" alt="The Human Garden"></a><br>[The Human Garden](https://www.youtube.com/watch?v=iyNLj5MN8Bg) | <a href="https://www.youtube.com/watch?v=3s37fOSPp4w"><img src="https://img.youtube.com/vi/3s37fOSPp4w/mqdefault.jpg" width="320" alt="What the Helpers Talk About"></a><br>[What the Helpers Talk About](https://www.youtube.com/watch?v=3s37fOSPp4w) |
 
 ## What you get
 

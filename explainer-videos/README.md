@@ -15,9 +15,9 @@ thumbnail candidates. You approve every stage, and nothing is ever uploaded: you
 
 Educational explainer films on higher derivatives of motion, published on YouTube:
 
-- [Higher derivatives, English](https://www.youtube.com/watch?v=oRii_3jSc7A)
-- [Higher derivatives, Portuguese](https://www.youtube.com/watch?v=iKs0uBFwxw8&t=213s)
-- [Higher derivatives, Portuguese (simple)](https://www.youtube.com/watch?v=ZSbd3miHgOM&t=62s)
+|   |   |   |
+|---|---|---|
+| <a href="https://www.youtube.com/watch?v=oRii_3jSc7A"><img src="https://img.youtube.com/vi/oRii_3jSc7A/mqdefault.jpg" width="320" alt="Jerk, Snap, Crackle, Pop: the ladder of cause and effect"></a><br>[Jerk, Snap, Crackle, Pop: the ladder of cause and effect (English)](https://www.youtube.com/watch?v=oRii_3jSc7A) | <a href="https://www.youtube.com/watch?v=iKs0uBFwxw8&t=213s"><img src="https://img.youtube.com/vi/iKs0uBFwxw8/mqdefault.jpg" width="320" alt="Jerk, Snap, Crackle, Pop: a escada de causa e efeito"></a><br>[Jerk, Snap, Crackle, Pop: a escada de causa e efeito (Portuguese)](https://www.youtube.com/watch?v=iKs0uBFwxw8&t=213s) | <a href="https://www.youtube.com/watch?v=ZSbd3miHgOM&t=62s"><img src="https://img.youtube.com/vi/ZSbd3miHgOM/mqdefault.jpg" width="320" alt="A física do tranco: jerk, snap, crackle e pop"></a><br>[A física do tranco: jerk, snap, crackle e pop (Portuguese, simpler telling)](https://www.youtube.com/watch?v=ZSbd3miHgOM&t=62s) |
 
 ## Install
 
