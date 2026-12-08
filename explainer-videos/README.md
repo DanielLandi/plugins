@@ -11,6 +11,14 @@ thumbnail candidates. You approve every stage, and nothing is ever uploaded: you
 > and music are made in your own ElevenLabs and Gemini accounts under their terms. The plugin itself is MIT; see
 > [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
 
+## Made with this plugin
+
+Educational explainer films on higher derivatives of motion, published on YouTube:
+
+- [Higher derivatives, English](https://www.youtube.com/watch?v=oRii_3jSc7A)
+- [Higher derivatives, Portuguese](https://www.youtube.com/watch?v=iKs0uBFwxw8&t=213s)
+- [Higher derivatives, Portuguese (simple)](https://www.youtube.com/watch?v=ZSbd3miHgOM&t=62s)
+
 ## Install
 
 ```

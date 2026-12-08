@@ -8,6 +8,9 @@
 | [`terrain-3d`](./terrain-3d) | Builds a 3D terrain and vegetation model of a rural area from a coordinate (Brazil's crop inventory built in), with a portable bicycle simulation for the page that presents it. Supports Claude Code and Codex. Start with its [README](./terrain-3d/README.md). |
 | [`lesson-videos`](./lesson-videos) | Moved to [slide2video](https://github.com/slide2video/slide2video-plugin), which gets all new updates. See its [README](./lesson-videos/README.md). |
 
+Videos made with `music-video` and `explainer-videos` are linked from the "Made with this plugin" section of
+each one's README.
+
 Install in Claude Code:
 
 ```

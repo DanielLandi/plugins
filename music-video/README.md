@@ -9,6 +9,11 @@ timings, and a code-rendered 2D/3D video with subtitles, a 9:16 cut and a thumbn
 > made in your own Suno account under Suno's terms for your plan. The plugin itself is MIT; bundled assets are
 > listed in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
 
+## Made with this plugin
+
+- [The Human Garden](https://www.youtube.com/watch?v=iyNLj5MN8Bg)
+- [A second music video](https://www.youtube.com/watch?v=3s37fOSPp4w)
+
 ## What you get
 
 - **A home page** for every song and video: where each one is, what is waiting for you, and buttons for your
