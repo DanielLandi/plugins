@@ -41,3 +41,15 @@ def test_root_docs_mention_plugin():
     services = (REPO / "SERVICES.md").read_text(encoding="utf-8")
     for must in ("explainer-videos/scripts/explainer", "ElevenLabs", "Gemini", "Wikimedia Commons"):
         assert must in services, must
+
+
+def test_gitattributes_name_only_folders_the_plugin_has():
+    for line in _read(".gitattributes").splitlines():
+        pattern = line.split()[0] if line.strip() else ""
+        if "/" in pattern:
+            assert (EV / pattern.split("/")[0]).is_dir(), line
+
+
+def test_root_agents_md_is_wrapped_at_120_characters():
+    lines = (REPO / "AGENTS.md").read_text(encoding="utf-8").splitlines()
+    assert [i for i, line in enumerate(lines, 1) if len(line) > 120] == []

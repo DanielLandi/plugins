@@ -2,6 +2,7 @@
 
 Each line starts with what to do about it: `ok`, `fix` (the plugin cannot work until it is fixed), `todo` (a step
 not done yet) or `note` (optional, or for information)."""
+import os
 import platform
 import re
 import shutil
@@ -48,7 +49,7 @@ def _workspace() -> str:
         ws = load_workspace()
         return f"ok   explainers folder {ws.root} (results in {ws.results_dir}, work in {ws.work_dir})"
     except EVError as e:
-        if saved_home() is None:
+        if saved_home() is None and not os.environ.get("EXPLAINER_VIDEOS_HOME"):
             return "todo explainers folder: none yet; run `init --path <folder>`"
         return f"fix  explainers folder: {e}"
 
@@ -82,7 +83,8 @@ def run(no_install: bool = False, no_keys: bool = False) -> int:
     missing = [f"fix  {tool} not found: {how}" for tool, how in NEEDS.items() if not shutil.which(tool)]
     if shutil.which("node") and _node_major() < 20:
         missing.append("fix  Node is older than 20: install a current LTS from https://nodejs.org")
-    for line in [*missing, *_optional(), _workspace()]:
+    folder = _workspace()
+    for line in [*missing, *_optional(), folder]:
         print(line, flush=True)  # before npm, which writes straight to the terminal
     if missing:
         return 1
@@ -95,4 +97,4 @@ def run(no_install: bool = False, no_keys: bool = False) -> int:
     if not no_keys:
         for line in _keys():
             print(line)
-    return 0 if ok else 1
+    return 0 if ok and not folder.startswith("fix") else 1

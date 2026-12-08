@@ -47,7 +47,8 @@ One line per source, numbered `[S1]`, `[S2]`… in the order you found them, the
 - Scene 4, "sailors timed the tides by the Moon for thousands of years": no source opened says it; the only page found refused the connection. To settle it, open the archived copy of the harbour museum's page in a browser.
 ```
 
-- `Read:` says how much was read: "the whole page", "the abstract only", "sections 2 and 3", "chapter 4, pages 61 to 70".
+- `Read:` says how much was read: "the whole page", "the abstract only", "sections 2 and 3", "chapter 4, pages 61
+  to 70".
 - `Supports:` holds the exact words, in quotation marks. Several claims from one source: several quoted phrases.
 - `Correction:` and `Caveat:` are optional and come after `Supports:`.
 - The link is the page you read. A paper may be given by its DOI (`doi:10.…`) or arXiv number (`arXiv:2101.00001`)

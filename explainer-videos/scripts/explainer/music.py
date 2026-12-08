@@ -21,7 +21,7 @@ def make(video: Video, n: int, prompt: str, cap: float | None) -> Path:
         claimed.append(claim(out))
         return f"music bed {n}"
     try:
-        row = ledger.open("Lyria", pick, "1 track", prices.cost_of("lyria", 1))
+        row = ledger.begin("Lyria", pick, "1 track", prices.cost_of("lyria", 1))
         try:
             data = gemini.interact(key, prices.LYRIA_MODEL, prompt, {"type": "audio"}, "audio")
         except BaseException:

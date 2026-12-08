@@ -98,7 +98,7 @@ def chosen_take(video: Video, n: int, lang: str | None) -> Path | None:
 
 
 def _voice_settings(video: Video, speed: float | None) -> dict:
-    vcfg = video.cfg.get("voice") or {}
+    vcfg = video.voice
     settings = dict(SETTINGS, **(vcfg.get("settings") or {}))
     sp = speed if speed is not None else vcfg.get("speed")
     if isinstance(sp, (int, float)) and not isinstance(sp, bool) and sp != 1.0:
@@ -121,9 +121,9 @@ def _respell(text: str, table: dict[str, str]) -> str:
 def _speak(video: Video, ledger: Ledger, voice: str, voice_name: str, text: str, what: str | Callable[[], str],
            settings: dict) -> dict:
     """One paid text-to-speech call: the ledger row is open before the request and closed after it. A callable
-    `what` runs under the ledger's lock (see Ledger.open)."""
+    `what` runs under the ledger's lock (see Ledger.begin)."""
     key = keys.get("ELEVENLABS_API_KEY")
-    row = ledger.open("ElevenLabs", lambda: f"{what() if callable(what) else what} ({voice_name or voice})",
+    row = ledger.begin("ElevenLabs", lambda: f"{what() if callable(what) else what} ({voice_name or voice})",
                       f"{len(text)} characters", prices.cost_of("elevenlabs", len(text)))
     try:
         raw = http.request("POST", f"{ROOT}/text-to-speech/{voice}/with-timestamps?output_format=mp3_44100_128",
@@ -145,7 +145,7 @@ def _speak(video: Video, ledger: Ledger, voice: str, voice_name: str, text: str,
 
 
 def _voice(video: Video, voice: str | None) -> tuple[str, str]:
-    vcfg = video.cfg.get("voice") or {}
+    vcfg = video.voice
     vid = voice or vcfg.get("id") or ""
     if not vid:
         raise EVError("no voice yet: pick one with `narration voices` and `narration sample`, then put its id under "
@@ -210,6 +210,8 @@ def _names(voice_ids: list[str]) -> dict[str, str]:
 def sample(video: Video, voice_ids: list[str], line: str, cap: float | None) -> list[tuple[str, str, Path]]:
     """One short paid sample per voice in _source/narration/samples/, to compare by ear. Not takes.
     Returns (voice id, voice name or "", file) for each; the name is in the file name and the ledger row."""
+    if not voice_ids:
+        raise EVError("say which voices to hear: --voice-ids <id> <id> (ids from `narration voices`)")
     if not line.strip():
         raise EVError("say the line to hear: --line \"...\"")
     out_dir = video.source / "narration" / "samples"
@@ -265,7 +267,10 @@ def check_report(video: Video, lang: str | None) -> tuple[list[str], list[str]]:
     for s in script.scenes:
         mp3 = chosen_take(video, s.n, lang)
         if mp3 is None:
-            problems.append(f"scene {s.n}: no take yet")
+            k = pinned(video, s.n, lang)
+            problems.append(f"scene {s.n}: no take yet" if k is None else
+                            f"scene {s.n}: the pinned take {k} (video.yaml `takes:`) is not in "
+                            f"{video.takes_dir(lang)}: pin another with `narration use {video.slug} {s.n}`")
             continue
         try:
             meta = json.loads(mp3.with_suffix(".json").read_text(encoding="utf-8"))

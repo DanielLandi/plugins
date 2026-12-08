@@ -76,7 +76,6 @@ def test_measure_parses_ebur128_summary(monkeypatch, tmp_path):
     assert finish.measure(f) == (-14.2, -1.7)
 
 
-
 def test_measure_command_prints_length_too(monkeypatch, tmp_path, capsys):
     # The acceptance check compares a render's length with the one before it, so `measure` prints it.
     from explainer import cli
@@ -102,7 +101,7 @@ def _fake_engine(monkeypatch, returncode=0):
     @contextmanager
     def fake(video, lang):
         yield video.work, None, {}
-    monkeypatch.setattr(finish, "_engine", fake)
+    monkeypatch.setattr(finish, "engine_session", fake)
     monkeypatch.setattr(finish.engine, "tool", lambda rt, name: ["tool"])
 
     def run_node(cmd, cwd, env):
@@ -198,7 +197,7 @@ def test_music_over_a_published_music_film_needs_replace(ev_ws, monkeypatch, tmp
     v, bed = _music_ready(ev_ws, monkeypatch, tmp_path)
     (v.results / "sky.music.mp4").write_bytes(b"published")
     runs = _failing_ffmpeg(monkeypatch, fail=False)
-    with pytest.raises(EVError, match=r"sky\.music\.mp4.*--as.*--replace"):
+    with pytest.raises(EVError, match=r"sky\.music\.mp4.*rename.*--replace"):
         finish.music(v, bed, None, None)
     assert runs == [] and (v.results / "sky.music.mp4").read_bytes() == b"published"
     assert finish.music(v, bed, None, None, replace=True) == v.results / "sky.music.mp4"
@@ -239,3 +238,90 @@ def test_render_command_passes_replace(ev_ws, monkeypatch, tmp_path):
     assert cli.main(["render", "sky", "final", "--replace"]) == 0
     assert cli.main(["render", "sky", "music", "bed.mp3", "--replace"]) == 0
     assert seen == [False, True, True]
+
+
+def test_audio_and_music_refusals_point_to_the_rename_or_replace_not_as(ev_ws, monkeypatch, tmp_path):
+    # `--as <new name>` cannot help here: audio redoes an earlier render of that name, music goes under <name>.mp4.
+    v, bed = _music_ready(ev_ws, monkeypatch, tmp_path)
+    _failing_ffmpeg(monkeypatch, fail=False)
+    (v.results / "sky.music.mp4").write_bytes(b"published")
+    with pytest.raises(EVError) as e:
+        finish.music(v, bed, None, None)
+    assert "--as" not in str(e.value) and "rename" in str(e.value) and "--replace" in str(e.value)
+    _fake_engine(monkeypatch)
+    v.work.mkdir(parents=True, exist_ok=True)
+    (v.work / "final-raw.sky.mp4").write_bytes(b"raw")
+    with pytest.raises(EVError) as e:
+        finish.render(v, "audio", None, None)
+    assert "--as" not in str(e.value) and "rename" in str(e.value) and "--replace" in str(e.value)
+
+
+@pytest.mark.parametrize("kind,name,published", [
+    ("final", "sky", "sky.mp4"),                       # --as the published name itself
+    ("final", "sky.music", "sky.music.mp4"),           # lands on the published music film
+    ("final", "sky.pt-BR", "sky.pt-BR.mp4"),           # lands on the other language's published film
+    ("music", "sky.next", None),                       # its own name: allowed (no published file there)
+])
+def test_the_guard_compares_where_the_file_lands_not_whether_a_name_was_given(ev_ws, monkeypatch, tmp_path, kind,
+                                                                              name, published):
+    v = video(ev_ws, script_of(("Blue", ["The sky is blue."])), languages=("en", "pt-BR"))
+    (v.dir / "timeline.json").write_text(json.dumps(tl([(0, [(0, 30)])], 30)), encoding="utf-8")
+    monkeypatch.setattr(finish, "_duration", lambda f: 60.0)
+    monkeypatch.setattr(finish, "_bed_start", lambda bed: 0.0)
+    passes = _fake_engine(monkeypatch)
+    _failing_ffmpeg(monkeypatch, fail=False)
+    v.results.mkdir(parents=True, exist_ok=True)
+    for f in ("sky.mp4", "sky.music.mp4", "sky.pt-BR.mp4", "sky.next.mp4", "sky.next.music.mp4"):
+        (v.results / f).write_bytes(b"published")
+    bed = tmp_path / "bed.mp3"
+    bed.write_bytes(b"bed")
+    go = (lambda **k: finish.render(v, "final", None, name, **k)) if kind == "final" else \
+        (lambda **k: finish.music(v, bed, None, name, **k))
+    if published is None:
+        go()
+        return
+    with pytest.raises(EVError, match=rf"{published.replace('.', '[.]')} is already published"):
+        go()
+    assert passes == [] and (v.results / published).read_bytes() == b"published"
+    go(replace=True)
+
+
+def test_a_film_open_elsewhere_gives_a_clear_error_not_a_permission_error(tmp_path, monkeypatch):
+    # Windows: os.replace onto a film open in a player (or the notes page) raises PermissionError.
+    monkeypatch.setattr(finish, "_loudnorm_stats", lambda src, target: dict.fromkeys(
+        ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset"), "0"))
+    _failing_ffmpeg(monkeypatch, fail=False)
+
+    def locked(src, dst):
+        raise PermissionError(13, "The file is in use by another process")
+    monkeypatch.setattr(finish.os, "replace", locked)
+    film = tmp_path / "sky.mp4"
+    film.write_bytes(b"the published film")
+    with pytest.raises(EVError, match=r"sky\.mp4.*open in another program.*close it"):
+        finish.loudnorm(tmp_path / "raw.mp4", film, -14.0)
+    assert film.read_bytes() == b"the published film" and not list(tmp_path.glob("*.part.mp4"))
+
+
+def test_voice_gaps_merge_overlapping_speech():
+    # Paragraph 1's audio runs 1-10 s and paragraph 2 (held earlier) 2-4 s: there is no gap at 4-12 s.
+    t = {"fps": FPS, "total": 30 * FPS, "scenes": [{"id": 1, "start": 0, "paras": [
+        {"audioFrom": 30, "audioFrames": 270, "end": 300}, {"audioFrom": 60, "audioFrames": 60, "end": 120},
+        {"audioFrom": 360, "audioFrames": 240, "end": 600}]}]}
+    assert finish.voice_gaps(t) == [(20.0, 30.0)]
+
+
+def test_a_silent_film_is_named_not_a_loudnorm_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(finish, "_loudnorm_stats", lambda src, target: {
+        "input_i": "-inf", "input_tp": "-inf", "input_lra": "0.00", "input_thresh": "-inf", "target_offset": "inf"})
+    runs = _failing_ffmpeg(monkeypatch, fail=False)
+    with pytest.raises(EVError, match=r"raw\.mp4 has no sound"):
+        finish.loudnorm(tmp_path / "raw.mp4", tmp_path / "sky.mp4", -14.0)
+    assert runs == []
+
+
+def test_render_refuses_a_bed_for_anything_but_music(ev_ws, monkeypatch):
+    from explainer import cli
+    monkeypatch.setenv("EXPLAINER_VIDEOS_HOME", str(ev_ws.root))
+    _ready(ev_ws)
+    monkeypatch.setattr(finish, "render", lambda *a, **k: pytest.fail("rendered"))
+    assert cli.main(["render", "sky", "final", "bed.mp3"]) == 2

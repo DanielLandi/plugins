@@ -1,6 +1,6 @@
 import pytest
 
-from explainer import cli, prices
+from explainer import cli, prices, spend
 from explainer.errors import EVError
 from explainer.spend import Ledger, effective_cap
 from explainer.video import load_video, new_video
@@ -17,7 +17,7 @@ def test_cost_of_rounds_up_to_the_cent():
 
 def test_ledger_writes_before_and_closes(tmp_path):
     led = Ledger(tmp_path / "spend.md", 5.0)
-    row = led.open("elevenlabs", "S01 narration", "1200 chars", 0.36)
+    row = led.begin("elevenlabs", "S01 narration", "1200 chars", 0.36)
     assert row == 1
     text = (tmp_path / "spend.md").read_text(encoding="utf-8")
     assert "| Time | Service | What | Units | Cost | Running total | State |" in text
@@ -25,13 +25,13 @@ def test_ledger_writes_before_and_closes(tmp_path):
     assert "| $0.36 | $0.36 | open |" in text
     led.close(row, "done")
     assert "| $0.36 | $0.36 | done |" in (tmp_path / "spend.md").read_text(encoding="utf-8")
-    assert led.open("gemini-image", "thumb", "1 image", 0.07) == 2
+    assert led.begin("gemini-image", "thumb", "1 image", 0.07) == 2
     assert led.total() == 0.43
 
 
 def test_ledger_failed_counts(tmp_path):
     led = Ledger(tmp_path / "spend.md", 1.0)
-    led.close(led.open("lyria", "bed", "1 track", 0.08), "failed")
+    led.close(led.begin("lyria", "bed", "1 track", 0.08), "failed")
     assert led.total() == 0.08
     assert "failed" in (tmp_path / "spend.md").read_text(encoding="utf-8")
 
@@ -39,16 +39,16 @@ def test_ledger_failed_counts(tmp_path):
 def test_ledger_refuses_over_cap_before_writing(tmp_path):
     f = tmp_path / "spend.md"
     led = Ledger(f, 0.10)
-    led.open("lyria", "bed", "1 track", 0.08)
+    led.begin("lyria", "bed", "1 track", 0.08)
     before = f.read_text(encoding="utf-8")
     with pytest.raises(EVError, match=r"cap \$0\.10 would be passed"):
-        led.open("lyria", "bed 2", "1 track", 0.08)
+        led.begin("lyria", "bed 2", "1 track", 0.08)
     assert f.read_text(encoding="utf-8") == before
 
 
 def test_cap_zero_refuses_everything_and_writes_nothing(tmp_path):
     with pytest.raises(EVError, match="would be passed"):
-        Ledger(tmp_path / "spend.md", 0).open("lyria", "bed", "1 track", 0.01)
+        Ledger(tmp_path / "spend.md", 0).begin("lyria", "bed", "1 track", 0.01)
     assert not (tmp_path / "spend.md").exists()
 
 
@@ -56,7 +56,7 @@ def test_ledger_works_on_the_template_file(ev_ws):
     v = new_video(ev_ws, "sky", "Sky")
     led = Ledger(v.dir / "spend.md", 1.0)
     assert led.total() == 0.0
-    led.open("lyria", "bed", "1 track", 0.08)
+    led.begin("lyria", "bed", "1 track", 0.08)
     assert led.total() == 0.08
     assert (v.dir / "spend.md").read_text(encoding="utf-8").count("| Time |") == 1
 
@@ -78,7 +78,7 @@ def test_cli_spend_prints_total(ev_ws, monkeypatch, capsys):
     v = new_video(ev_ws, "sky", "Sky")
     (v.dir / "video.yaml").write_text((v.dir / "video.yaml").read_text(encoding="utf-8").replace("cap: 0.0", "cap: 2.0"),
                                       encoding="utf-8")
-    Ledger(v.dir / "spend.md", 2.0).open("elevenlabs", "S01", "1000 chars", 0.30)
+    Ledger(v.dir / "spend.md", 2.0).begin("elevenlabs", "S01", "1000 chars", 0.30)
     assert cli.main(["spend", "sky"]) == 0
     assert "spent $0.30 of $2.00 cap" in capsys.readouterr().out
     assert cli.main(["spend", "sky", "--cap", "1"]) == 0
@@ -102,7 +102,7 @@ def test_ledger_open_rejects_bad_cost(tmp_path):
     led = Ledger(tmp_path / "spend.md", 5.0)
     for bad in (-0.01, float("nan"), float("inf")):
         with pytest.raises(EVError):
-            led.open("lyria", "bed", "1 track", bad)
+            led.begin("lyria", "bed", "1 track", bad)
     assert not (tmp_path / "spend.md").exists()
 
 
@@ -127,7 +127,7 @@ def test_ledger_with_a_renamed_header_keeps_its_rows_and_refuses(tmp_path):
     f.write_text(text, encoding="utf-8")
     led = Ledger(f, 1.0)
     with pytest.raises(EVError, match=r"spend\.md.*\| Time \| Service"):
-        led.open("lyria", "bed 3", "1 track", 0.01)
+        led.begin("lyria", "bed 3", "1 track", 0.01)
     assert f.read_text(encoding="utf-8") == text  # never wiped
     with pytest.raises(EVError, match=r"spend\.md"):
         led.total()
@@ -139,8 +139,8 @@ def test_ledger_reads_a_spaced_rule_line(tmp_path):
     led = Ledger(f, 2.0)
     assert led.total() == 1.90
     with pytest.raises(EVError, match="would be passed"):
-        led.open("lyria", "bed 3", "1 track", 0.11)
-    assert led.open("lyria", "bed 3", "1 track", 0.10) == 3
+        led.begin("lyria", "bed 3", "1 track", 0.11)
+    assert led.begin("lyria", "bed 3", "1 track", 0.10) == 3
 
 
 @pytest.mark.parametrize("cell", ["$abc", "", "$nan", "$inf", "about $1"])
@@ -152,14 +152,14 @@ def test_ledger_refuses_an_unreadable_cost_cell(tmp_path, cell):
     with pytest.raises(EVError, match=r"spend\.md.*cost"):
         led.total()
     with pytest.raises(EVError, match=r"spend\.md.*cost"):
-        led.open("lyria", "bed 4", "1 track", 0.01)
+        led.begin("lyria", "bed 4", "1 track", 0.01)
     assert f.read_text(encoding="utf-8") == text
 
 
 def test_ledger_keeps_text_without_a_table(tmp_path):
     f = tmp_path / "spend.md"
     f.write_text("# Spend\n\nMy own notes about the budget.\n", encoding="utf-8")
-    Ledger(f, 1.0).open("lyria", "bed", "1 track", 0.08)
+    Ledger(f, 1.0).begin("lyria", "bed", "1 track", 0.08)
     text = f.read_text(encoding="utf-8")
     assert "My own notes about the budget." in text and Ledger(f, 1.0).total() == 0.08
 
@@ -180,7 +180,7 @@ start = Path(sys.argv[3])
 while not start.exists():
     time.sleep(0.01)
 try:
-    spend.Ledger(Path(sys.argv[2]), 1.0).open("lyria", "bed", "1 track", 0.60)
+    spend.Ledger(Path(sys.argv[2]), 1.0).begin("lyria", "bed", "1 track", 0.60)
     print("PASSED")
 except EVError as e:
     print("REFUSED", e)
@@ -203,3 +203,40 @@ def test_two_processes_racing_on_the_cap_only_one_passes(tmp_path):
     said = sorted(o[0].split()[0] if o[0] else o[1] for o in outs)
     assert said == ["PASSED", "REFUSED"], outs
     assert Ledger(tmp_path / "spend.md", 1.0).total() == 0.60
+
+
+def test_a_stale_claim_names_the_part_file_to_delete(tmp_path):
+    # A process killed mid-call leaves its claim; music would refuse that bed number for good without a way out.
+    out = tmp_path / "music" / "bed-1.mp3"
+    out.parent.mkdir()
+    (out.parent / "bed-1.mp3.part").write_text("", encoding="utf-8")
+    with pytest.raises(EVError) as e:
+        spend.claim(out)
+    assert str(out.parent / "bed-1.mp3.part") in str(e.value) and "delete" in str(e.value)
+    out.write_bytes(b"made")
+    (out.parent / "bed-1.mp3.part").unlink()
+    with pytest.raises(EVError, match=r"bed-1\.mp3 exists: it is never overwritten"):
+        spend.claim(out)
+
+
+def test_ledger_closes_only_an_open_row(tmp_path):
+    led = Ledger(tmp_path / "spend.md", 5.0)
+    row = led.begin("lyria", "bed", "1 track", 0.08)
+    led.close(row, "done")
+    with pytest.raises(EVError, match=r"row 1 is already done"):
+        led.close(row, "failed")
+    assert "| done |" in (tmp_path / "spend.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("cap", [float("nan"), float("inf"), -1.0, "5", None, True])
+def test_ledger_refuses_a_cap_that_is_not_an_amount(tmp_path, cap):
+    with pytest.raises(EVError, match="cap"):
+        Ledger(tmp_path / "spend.md", cap)
+
+
+@pytest.mark.parametrize("cost", ["0.08", None])
+def test_ledger_open_refuses_a_cost_that_is_not_a_number(tmp_path, cost):
+    with pytest.raises(EVError, match="cost"):
+        Ledger(tmp_path / "spend.md", 5.0).begin("lyria", "bed", "1 track", cost)
+    with pytest.raises(EVError, match="units"):
+        prices.cost_of("lyria", cost)

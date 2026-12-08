@@ -379,3 +379,99 @@ def test_writing_into_the_mirror_leaves_the_original_alone(ev_ws, tmp_path):
     with open(pub / "narration" / "scene-01.take-1.mp3", "r+b") as fh:
         fh.write(b"XYZ")
     assert (elsewhere / "take.mp3").read_bytes() == b"mp3"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="fake tools are shell scripts")
+def test_doctor_reaches_the_engine_and_says_it_is_not_installed(tmp_path, run_ev, ev_ws):
+    path = _bin(tmp_path / "bin", {"uv": "uv", "node": "v22.1.0", "npm": "10", "ffprobe": "x", "ffmpeg": "x"})
+    env = {**os.environ, "PATH": str(path), "EXPLAINER_VIDEOS_HOME": str(ev_ws.root)}
+    r = run_ev("doctor", "--no-install", "--no-keys", env=env)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "todo video engine not installed: run `doctor` (without --no-install)" in r.stdout
+
+
+def test_doctor_fails_when_the_explainers_folder_needs_fixing(tmp_path, monkeypatch, capsys):
+    from explainer import doctor
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "config.yaml").write_text("results_dir: [unclosed\n", encoding="utf-8")
+    monkeypatch.setenv("EXPLAINER_VIDEOS_HOME", str(home))
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(doctor, "_node_major", lambda: 22)
+    monkeypatch.setattr(doctor, "_engine", lambda install: (["ok   video engine installed"], True))
+    assert doctor.run(no_install=True, no_keys=True) == 1
+    assert any(l.startswith("fix  explainers folder") for l in capsys.readouterr().out.splitlines())
+
+
+def _strings_check_ready(ev_ws, monkeypatch, ev_real_mv_install, languages):
+    modules = _typescript(ev_real_mv_install)
+    if modules is None:
+        pytest.skip("needs node and an installed typescript")
+    monkeypatch.setenv("NODE_PATH", modules)
+    return _languages(ev_ws, new_video(ev_ws, "sky", "Sky"), languages)
+
+
+def test_strings_check_runs_without_langs(ev_ws, monkeypatch, ev_real_mv_install):
+    # The usage line allows leaving --langs out; the folder must not be taken for --langs' value then.
+    v = _strings_check_ready(ev_ws, monkeypatch, ev_real_mv_install, ["en"])
+    r = subprocess.run([shutil.which("node"), str(engine.PLUGIN_ENGINE / "tools" / "strings-check.mjs"), str(v.dir)],
+                       cwd=engine.PLUGIN_ENGINE, capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0, r.stderr
+    assert isinstance(json.loads(r.stdout), list)
+
+
+def test_strings_check_flags_tr_in_a_video_with_three_languages(ev_ws, monkeypatch, ev_real_mv_install):
+    v = _strings_check_ready(ev_ws, monkeypatch, ev_real_mv_install, ["en", "pt-BR", "es"])
+    (v.dir / "scenes" / "S01.tsx").write_text(
+        "import React from 'react';\nimport {Txt, tr, t} from '@ev/kit';\n"
+        "export const S01: React.FC = () => <>\n"
+        "  <Txt x={0} y={0}>{tr('red sun', 'sol vermelho')}</Txt>\n"
+        "  <Txt x={0} y={0}>{t({en: 'warm', 'pt-BR': 'quente', es: 'caliente'})}</Txt>\n"
+        "</>;\n", encoding="utf-8")
+    problems = [p for p in build.strings_check(v, rt=engine.PLUGIN_ENGINE) if p.startswith("scenes/S01.tsx:")]
+    assert problems == ['scenes/S01.tsx:4  "red sun"  (tr() has two languages; this video has 3: use t({...}))']
+
+
+def test_stills_refuses_frames_outside_the_scene(ev_ws, monkeypatch):
+    v = new_video(ev_ws, "sky", "Sky")
+    v.timeline_path().write_text(json.dumps({"lang": "en", "fps": 30, "total": 90,
+                                             "scenes": [{"id": 1, "start": 0, "dur": 90}]}), encoding="utf-8")
+    monkeypatch.setattr(build, "engine_session", lambda *a: pytest.fail("rendered"))
+    for bad in ([-1], [0, 90], [120]):
+        with pytest.raises(EVError, match=r"scene 1 has frames 0 to 89"):
+            build.stills(v, 1, None, False, None, bad)
+
+
+def test_stills_and_thumbs_open_one_browser_for_all_their_frames():
+    for tool in ("stills.mts", "thumbs.mts"):
+        code = (engine.PLUGIN_ENGINE / "tools" / tool).read_text(encoding="utf-8")
+        assert "openBrowser(" in code and "puppeteerInstance" in code and ".close(" in code, tool
+
+
+@LINKED
+def test_public_dir_follows_a_file_that_became_a_folder_and_back(ev_ws, tmp_path):
+    v = new_video(ev_ws, "sky", "Sky")
+    _linked_source(v, tmp_path)
+    (v.source / "images" / "map").write_bytes(b"a file")
+    pub = engine.public_dir(v)
+    assert (pub / "images" / "map").read_bytes() == b"a file"
+    (v.source / "images" / "map").unlink()
+    (v.source / "images" / "map").mkdir()
+    (v.source / "images" / "map" / "tile.png").write_bytes(b"tile")
+    engine.public_dir(v)
+    assert (pub / "images" / "map" / "tile.png").read_bytes() == b"tile"
+    shutil.rmtree(v.source / "images" / "map")
+    (v.source / "images" / "map").write_bytes(b"a file again")
+    engine.public_dir(v)
+    assert (pub / "images" / "map").read_bytes() == b"a file again"
+
+
+def test_clone_ends_its_options_before_the_paths(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(engine.subprocess, "run", lambda cmd, **k: seen.append(cmd) or subprocess.CompletedProcess(cmd, 0))
+    monkeypatch.setattr(engine.sys, "platform", "darwin")
+    engine._clone(tmp_path / "-a.png", tmp_path / "b.png")
+    monkeypatch.setattr(engine.sys, "platform", "linux")
+    engine._clone(tmp_path / "-a.png", tmp_path / "b.png")
+    for cmd in seen:
+        assert cmd[-3:] == ["--", str(tmp_path / "-a.png"), str(tmp_path / "b.png")], cmd

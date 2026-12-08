@@ -1,8 +1,8 @@
 import argparse
 import json
+import os
 import sys
 from collections.abc import Callable
-
 from pathlib import Path
 
 from . import __version__, art, blender, build, commons, music, checks, cues, doctor, finish, keys, narration, notes, timeline, transcribe, youtube
@@ -23,7 +23,11 @@ def cmd_doctor(args) -> int:
 
 
 def cmd_init(args) -> int:
-    ws = init_workspace(Path(args.path), Path(args.results_dir) if args.results_dir else None)
+    asked = Path(args.results_dir).expanduser().resolve() if args.results_dir else None
+    ws = init_workspace(Path(args.path), asked)
+    if asked and asked != ws.results_dir:
+        print(f"kept the existing {ws.root / 'config.yaml'}: its results_dir is {ws.results_dir}, not {asked}. "
+              "Edit results_dir there to change it.", file=sys.stderr)
     print(f"explainers folder: {ws.root}\nresults folder: {ws.results_dir}")
     return 0
 
@@ -45,7 +49,9 @@ def cmd_keys(args) -> int:
         if not args.service:
             raise EVError("say which key: `keys paste elevenlabs` or `keys paste gemini`")
         var, cleared = keys.paste(args.service)
-        print(f"saved {keys.NAMES[var]} key ({keys.mask(keys.get(var))})")
+        print(f"saved {keys.NAMES[var]} key ({keys.mask(keys.saved(var))})")
+        if os.environ.get(var, "").strip():
+            print(f"note: {var} in the environment still wins over the keys file; unset it to use the saved key")
         print("clipboard cleared" if cleared else "clipboard NOT cleared: clear it yourself")
         return 0
     if args.action == "check":
@@ -145,9 +151,12 @@ def cmd_transcribe_film(args) -> int:
 def cmd_timeline(args) -> int:
     v = load_video(load_workspace(), args.slug)
     tl = timeline.build(v, args.lang)
+    def clock(frames: int, places: int = 0) -> str:
+        m, s = divmod(round(frames / tl["fps"], places), 60)  # rounded first: never 0:60
+        return f"{int(m)}:{s:0{3 + places if places else 2}.{places}f}"
     for sc in tl["scenes"]:
-        print(f"scene {sc['id']:>2}: starts {sc['start'] / tl['fps'] / 60:5.2f} min, lasts {sc['dur'] / tl['fps']:6.1f} s  {sc['title']}")
-    print(f"total {tl['total']} frames = {tl['total'] / tl['fps'] / 60:.2f} min -> {v.timeline_path(args.lang)}")
+        print(f"scene {sc['id']:>2}: starts {clock(sc['start'])}, lasts {sc['dur'] / tl['fps']:5.1f} s  {sc['title']}")
+    print(f"total {tl['total']} frames = {clock(tl['total'], 1)} -> {v.timeline_path(args.lang)}")
     return 0
 
 
@@ -181,13 +190,16 @@ def cmd_strings(args) -> int:
     problems = build.strings_check(v)
     for p in problems:
         print(p)
-    note = " (one language: these matter once you add a second)" if len(v.cfg.get("languages") or ["en"]) < 2 else ""
+    note = " (one language: these matter once you add a second)" if len(v.languages) < 2 else ""
     print(f"{len(problems)} on-screen string(s) not ready for translation{note}")
     return 1 if problems else 0
 
 
 def cmd_render(args) -> int:
     v = load_video(load_workspace(), args.slug)
+    if args.bed and args.what != "music":
+        raise EVError(f"`render {args.what}` takes no music file; a bed goes under the film with "
+                      f"`render {args.slug} music {args.bed}`")
     if args.what == "music":
         if not args.bed:
             raise EVError(f"`render {args.slug} music` needs the bed: render {args.slug} music <bed.mp3>")
@@ -262,6 +274,8 @@ def cmd_notes(args) -> int:
 
 
 def cmd_youtube(args) -> int:
+    if args.frame and args.what not in ("thumbs", "all"):
+        raise EVError(f"--frame is for `youtube {args.slug} thumbs` (or all): {args.what} takes no film frames")
     v = load_video(load_workspace(), args.slug)
     made: list[Path] = []
     for step in (("captions", "description", "thumbs", "page") if args.what == "all" else (args.what,)):

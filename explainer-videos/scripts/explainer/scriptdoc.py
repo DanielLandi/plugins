@@ -133,7 +133,7 @@ def parse_script(path: Path) -> Script:
 
 
 SOURCE_LINE = re.compile(r"^-\s+\*\*\[(S\d+)\]\*\*\s*(.*)$")
-URL = re.compile(r"https?://[^\s)>\]]+")
+URL = re.compile(r"https?://(?:[^\s()<>\]]|\([^\s()<>]*\))+")  # keeps balanced brackets: /wiki/Mercury_(planet)
 READ_AT = re.compile(r"\s*(?:—\s*)?Read:")
 DOI = re.compile(r"\bdoi:\s*(10\.\d{4,9}/\S+)", re.I)
 ARXIV = re.compile(r"\barXiv:\s*(\d{4}\.\d{4,5}(?:v\d+)?)", re.I)

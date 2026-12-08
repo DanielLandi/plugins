@@ -72,6 +72,11 @@ def _from_file(f: Path | None, var: str) -> str:
     return parse(f.read_text(encoding="utf-8")).get(var, "").strip()
 
 
+def saved(var: str) -> str:
+    """The value the keys file holds for var (what `store` wrote), whatever the environment says."""
+    return _from_file(keys_file(), var)
+
+
 def get(var: str, required: bool = True) -> str:
     candidates = (os.environ.get(var, "").strip(), _from_file(_workspace_file(), var), _from_file(default_file(), var))
     for v in candidates:
@@ -91,7 +96,10 @@ def redact(text) -> str:
     """Replace every known key value, and anything shaped like one, with `…` plus its last four characters."""
     text = str(text)
     for var in VARS:
-        v = get(var, required=False)
+        try:
+            v = get(var, required=False)
+        except (OSError, ValueError, EVError):  # an unreadable keys file must not hide the error being reported
+            continue
         if len(v) >= 8:
             text = text.replace(v, f"…{v[-4:]}")
     return _SHAPES.sub(lambda m: f"…{m.group(0)[-4:]}", text)

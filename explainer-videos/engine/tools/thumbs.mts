@@ -6,7 +6,7 @@
 //
 // Prints one line per thumbnail: the key and the PNG's path.
 import { bundle } from '@remotion/bundler';
-import { getCompositions, renderStill } from '@remotion/renderer';
+import { getCompositions, openBrowser, renderStill } from '@remotion/renderer';
 import fs from 'node:fs';
 import path from 'node:path';
 import { webpackOverride } from '../webpack-override';
@@ -26,15 +26,18 @@ for (const old of fs.readdirSync(out)) if (old.endsWith('.png')) fs.unlinkSync(p
 
 const envVariables = { EV_LANG: lang };
 const serveUrl = await bundle({ entryPoint: path.join(entryDir, 'index.ts'), publicDir: env('EV_SOURCE'), webpackOverride, symlinkPublicDir: true });
+const browser = await openBrowser('chrome'); // one browser for every thumbnail, not one each
 try {
-  const thumbs = (await getCompositions(serveUrl, { inputProps: {}, envVariables })).filter((c) => c.id.startsWith('Thumb-'));
+  const thumbs = (await getCompositions(serveUrl, { inputProps: {}, envVariables, puppeteerInstance: browser }))
+    .filter((c) => c.id.startsWith('Thumb-'));
   if (thumbs.length === 0) throw new Error('no Thumb-<key> compositions: add elements to THUMBS in thumbs.tsx');
   for (const composition of thumbs) {
     const key = composition.id.slice('Thumb-'.length);
     const output = path.join(out, `${key}.png`);
-    await renderStill({ serveUrl, composition, frame: 0, output, envVariables });
+    await renderStill({ serveUrl, composition, frame: 0, output, envVariables, puppeteerInstance: browser });
     console.log(`${key}\t${output}`);
   }
 } finally {
+  await browser.close({ silent: true });
   fs.rmSync(serveUrl, { recursive: true, force: true });
 }

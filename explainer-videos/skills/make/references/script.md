@@ -103,8 +103,9 @@ cost screen time, not money; narration costs both. Plan the film's length from t
 - **Pronunciation** lists `written → respelled` pairs: names, foreign words and numbers the voice gets wrong. They
   are sent to the voice only when recording with `--respell`; the captions and cues keep the written form.
 - **Every number and name on screen** lists each figure, date and proper name the viewer reads or hears, with its
-  source. `numbers check` refuses a number in the narration, the Show lines or the scene code that is not in this
-  table. Keep figures in the same form everywhere ("3.8", not "3.8" in one place and "three point eight" in another).
+  source. `numbers check` refuses a number in the narration or the scene code that is not in this table (not in
+  the Show lines: they describe the picture, and what is drawn is checked in the scene code). Keep figures in the
+  same form everywhere ("3.8", not "3.8" in one place and "three point eight" in another).
 - **Notes on simplifications** (where the film rounded, simplified, or drew its own inference) go into `youtube.md`
   as you write, not into `script.md`: they end up in the pinned comment.
 - **Title options** go into `youtube.md` (`## Title options`, the recommended one first, at most 100 characters).

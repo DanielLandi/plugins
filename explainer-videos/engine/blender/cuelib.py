@@ -64,6 +64,9 @@ class Narration:
         own = folder / ("timeline.%s.json" % lang) if lang else None
         self.translated = bool(own and own.is_file())
         tl = _read(own if self.translated else folder / "timeline.json")
+        if lang and not self.translated and not tl.get("lang"):
+            raise CueError("%s names no language: it was built by an older version of the plugin; run `timeline` "
+                           "again for this video" % (folder / "timeline.json"))
         if lang and not self.translated and tl.get("lang") != lang:
             raise CueError("EV_LANG is %s but there is no timeline.%s.json in %s (run `timeline --lang %s`); "
                            "timeline.json is for %s" % (lang, lang, folder, lang, tl.get("lang") or "another language"))

@@ -169,3 +169,29 @@ def test_http_error_redacts_key_straddling_the_truncation_point(monkeypatch):
     with pytest.raises(EVError) as e:
         http.request("GET", "https://example.test/x")
     assert GM[:12] not in str(e.value) and GM[-12:] not in str(e.value) and "…2345" in str(e.value)
+
+
+def test_a_server_error_echoing_the_key_is_redacted_in_check(monkeypatch, capsys):
+    # A 500 is not "rejected": the message is the redacted error itself, not mask() (which shows the end anyway).
+    monkeypatch.setenv("ELEVENLABS_API_KEY", EL)
+    http.set_transport(lambda method, url, headers, body, timeout: (500, f'{{"detail": "boom {EL}"}}'.encode()))
+    cli.main(["keys", "check"])
+    out = capsys.readouterr().out
+    line = next(l for l in out.splitlines() if l.startswith("FAIL ElevenLabs"))
+    assert EL not in line and EL[:12] not in line and "boom …cdef" in line
+
+
+def test_paste_prints_the_saved_key_not_the_environments(monkeypatch, capsys):
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "sk_environmentkeyxxxxxxxxxxxxxxxxxxenvv")
+    monkeypatch.setattr(keys, "paste", lambda service: (keys.store("ELEVENLABS_API_KEY", EL), ("ELEVENLABS_API_KEY", True))[1])
+    assert cli.main(["keys", "paste", "elevenlabs"]) == 0
+    out = capsys.readouterr().out
+    assert "…cdef" in out and "envv" not in out.split("\n")[0]
+    assert "ELEVENLABS_API_KEY in the environment" in out  # it still wins over the file: say so
+
+
+def test_redact_still_hides_key_shapes_when_the_keys_file_cannot_be_read(monkeypatch):
+    def unreadable(var, required=True):
+        raise PermissionError(13, "Permission denied")
+    monkeypatch.setattr(keys, "get", unreadable)
+    assert keys.redact(f"failed: {GM}") == "failed: …2345"

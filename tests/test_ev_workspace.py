@@ -26,7 +26,7 @@ def test_new_video_copies_template_and_fills_slug(ev_ws):
     v = new_video(ev_ws, "sky-blue", "Why the sky is blue")
     assert v.cfg["slug"] == "sky-blue" and v.cfg["title"] == "Why the sky is blue"
     assert v.cfg["cap"] == 0.0 and v.cfg["fps"] == 30 and v.cfg["languages"] == ["en"]
-    assert v.cfg["plugin_version"] == "0.1.1"
+    assert v.cfg["plugin_version"] == "0.1.2"
     for name in ("brief.md", "sources.md", "script.md", "plan.md", "style.md", "scenes/index.ts", "holds/.keep"):
         assert (v.dir / name).exists()
     assert "__" not in (v.dir / "video.yaml").read_text(encoding="utf-8")
@@ -146,3 +146,86 @@ def test_new_video_brief_has_every_section_the_reference_asks_for(ev_ws):
     for head in ("The request, word for word", "Question", "Audience", "Length and tone", "Languages", "Voice",
                  "Budget cap", "Style", "Must include", "Must avoid", "Where the request needs checking"):
         assert head in heads, head
+
+
+def test_new_video_ignores_the_ledger_lock(ev_ws):
+    # The ledger's lock file sits beside spend.md; it holds nothing worth keeping in git.
+    ignored = (new_video(ev_ws, "sky-blue", "Sky").dir / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert "spend.md.lock" in ignored
+
+
+def test_load_workspace_takes_a_folder_and_init_leaves_the_environment_alone(tmp_path, monkeypatch):
+    other = init_workspace(tmp_path / "other", tmp_path / "out-other")
+    monkeypatch.setenv("EXPLAINER_VIDEOS_HOME", str(other.root))
+    import explainer.workspace as workspace
+    seen = []
+    real = type(workspace.os.environ).__setitem__
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(type(workspace.os.environ), "__setitem__", lambda self, k, v: seen.append(k) or real(self, k, v))
+        ws = init_workspace(tmp_path / "proj", tmp_path / "out")
+    assert seen == [] and ws.root == (tmp_path / "proj").resolve()
+    assert load_workspace(tmp_path / "proj") == ws
+
+
+def test_init_with_a_relative_path_remembers_and_prints_it_absolute(tmp_path, monkeypatch, capsys):
+    from explainer import cli
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["init", "--path", "proj", "--results-dir", "out"]) == 0
+    out = capsys.readouterr().out
+    assert f"explainers folder: {(tmp_path / 'proj').resolve()}" in out
+    assert f"results folder: {(tmp_path / 'out').resolve()}" in out
+
+
+def test_init_again_keeps_the_config_and_says_so_when_results_differ(tmp_path, capsys):
+    from explainer import cli
+    first = init_workspace(tmp_path / "proj", tmp_path / "out")
+    assert init_workspace(tmp_path / "proj") == first  # re-init keeps the config
+    assert cli.main(["init", "--path", str(tmp_path / "proj"), "--results-dir", str(tmp_path / "elsewhere")]) == 0
+    captured = capsys.readouterr()
+    assert f"results folder: {first.results_dir}" in captured.out
+    assert "kept" in captured.err and "config.yaml" in captured.err and "results_dir" in captured.err
+    assert load_workspace(tmp_path / "proj").results_dir == first.results_dir
+
+
+def test_new_video_refuses_a_house_style_that_is_not_a_file(ev_ws, tmp_path):
+    ws = type(ev_ws)(**{**ev_ws.__dict__, "house_style": tmp_path / "missing.md"})
+    with pytest.raises(EVError, match="house_style .* is not a file"):
+        new_video(ws, "x1", "X")
+    assert not (ev_ws.explainers_dir / "x1").exists()
+
+
+def test_load_video_of_a_missing_video_says_how_to_make_it(ev_ws):
+    with pytest.raises(EVError, match=r"no video 'nope' in .*: make it with `new nope --title"):
+        load_video(ev_ws, "nope")
+
+
+@pytest.mark.parametrize("title", ["", "   ", "\n\t"])
+def test_new_video_needs_a_title(ev_ws, title):
+    with pytest.raises(EVError, match="title"):
+        new_video(ev_ws, "untitled", title)
+    assert not (ev_ws.explainers_dir / "untitled").exists()
+
+
+def test_new_video_keeps_the_comments_in_video_yaml(ev_ws):
+    v = new_video(ev_ws, "sky-blue", 'He said "hi": D:\\dir — ok')
+    text = (v.dir / "video.yaml").read_text(encoding="utf-8")
+    assert "# Most you allow this video to spend on paid calls" in text
+    assert v.cfg["title"] == 'He said "hi": D:\\dir — ok' and v.cfg["cap"] == 0.0 and v.cfg["slug"] == "sky-blue"
+
+
+def test_template_code_files_quote_the_title_placeholder():
+    # Code files get the title as a JSON string literal only where it is written "__TITLE__"; a bare one would be
+    # pasted unquoted into TypeScript.
+    import re
+    from explainer.video import TEMPLATE
+    for f in TEMPLATE.rglob("*"):
+        if f.is_file() and f.suffix in {".ts", ".tsx"}:
+            text = f.read_text(encoding="utf-8")
+            assert not re.search(r'(?<!")__TITLE__|__TITLE__(?!")', text), f
+
+
+def test_one_place_names_the_languages_and_the_cue_tables(ev_ws):
+    v = new_video(ev_ws, "sky-blue", "T")
+    assert v.languages == ["en"] and v.cues_path("pt-BR").name == "cues.pt-BR.json"
+    v.cfg["languages"] = ["pt-BR", 7]
+    assert v.languages == ["pt-BR", "7"] and v.primary == "pt-BR" and v.cues_path("pt-BR").name == "cues.json"

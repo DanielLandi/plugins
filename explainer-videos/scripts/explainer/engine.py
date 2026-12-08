@@ -362,7 +362,7 @@ def _write(path: Path, text: str) -> None:
 
 
 def _languages(video: Video) -> list[str]:
-    return [str(x) for x in (video.cfg.get("languages") or ["en"])]
+    return video.languages
 
 
 def write_entry(rt: Path, video: Video) -> Path:
@@ -379,7 +379,7 @@ def write_entry(rt: Path, video: Video) -> Path:
         if (video.dir / name).is_file():
             lines.append(f"import tl{i} from {json.dumps('./video/' + name)};")
             timelines.append(f"{json.dumps(code)}: tl{i}")
-        cues = f"cues{video.lang_suffix(code)}.json"
+        cues = video.cues_path(code).name
         if code != video.primary and (video.dir / cues).is_file():
             lines.append(f"import cues{i} from {json.dumps('./video/' + cues)};")
             cue_tables.append(f"{json.dumps(code)}: cues{i}")
@@ -436,9 +436,9 @@ def _has_links(folder: Path) -> bool:
 def _clone(src: Path, dst: Path) -> bool:
     """A copy-on-write clone where the disk can make one (APFS, Btrfs, XFS): no extra space, separate data."""
     if sys.platform == "darwin":
-        cmd = ["cp", "-c", "-p", str(src), str(dst)]
+        cmd = ["cp", "-c", "-p", "--", str(src), str(dst)]
     elif sys.platform.startswith("linux"):
-        cmd = ["cp", "--reflink=auto", "-p", str(src), str(dst)]
+        cmd = ["cp", "--reflink=auto", "-p", "--", str(src), str(dst)]
     else:
         return False
     try:
@@ -447,13 +447,25 @@ def _clone(src: Path, dst: Path) -> bool:
         return False
 
 
+def _make_dirs(top: Path, folder: Path) -> None:
+    """mkdir -p folder under top, first removing any file of the mirror that stands where a folder now goes."""
+    for part in reversed([folder, *folder.parents]):
+        if part == top or top not in part.parents:
+            continue
+        if part.is_symlink() or (part.exists() and not part.is_dir()):
+            part.unlink()
+    folder.mkdir(parents=True, exist_ok=True)
+
+
 def public_dir(video: Video) -> Path:
     """The folder the renderer serves as the video's files: _source itself, unless something in it is a link.
     Remotion's file server answers 404 for a file that is a link, so a take or picture linked into _source would be
     missing from every still and render. Then the renderer gets <work>/public instead: the same tree as copies of the
-    real files (clones where the disk can make them, so no extra space). Never links of any kind: Studio can write
-    into the folder it serves, and that must never reach the paid originals. A file whose copy already has the same
-    size and time is left alone, so only new or changed files are copied."""
+    real files (clones where the disk can make them, so no extra space). The mirror never holds links of any kind:
+    Studio can write into the folder it serves, and through the mirror that never reaches a linked original. (With
+    no link in _source, Studio serves _source itself.) A file whose copy already has the same size and time is left
+    alone, so only new or changed files are copied. The mirror is brought up to date when a command starts: a file
+    added to _source while Studio runs appears when Studio is started again."""
     src = video.source
     if not src.is_dir() or not _has_links(src):
         return src
@@ -480,8 +492,10 @@ def public_dir(video: Video) -> Path:
                 shared = (d.st_dev, d.st_ino) == (st.st_dev, st.st_ino)  # a hard link left by an earlier version
                 if not shared and d.st_size == st.st_size and d.st_mtime_ns == st.st_mtime_ns:
                     continue
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            if dest.is_symlink() or dest.exists():
+            _make_dirs(mirror, dest.parent)
+            if dest.is_dir() and not dest.is_symlink():  # a folder there before, a file now
+                shutil.rmtree(dest)
+            elif dest.is_symlink() or dest.exists():
                 dest.unlink()
             if not _clone(real, dest):
                 dest.unlink(missing_ok=True)

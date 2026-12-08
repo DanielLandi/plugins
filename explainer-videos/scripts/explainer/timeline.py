@@ -35,8 +35,9 @@ def align_words(script_words: list[str], sent_words: list[Pair]) -> list[tuple[s
     """Pair each word to show with the first and last sent word it was spoken as.
 
     Equal counts pair one to one. Otherwise a respelling (one script word sent as several, e.g. "2,318" as "two
-    thousand, three hundred and eighteen") is folded back into the script's word; anything else unmatched falls
-    back to the sent words."""
+    thousand, three hundred and eighteen") is folded back into the script's word; a run of several script words
+    sent as a different number of words shares the sent words out in order, so the words shown are always the
+    script's. Sent words with no script word beside them (an insertion) are shown as sent."""
     if len(script_words) == len(sent_words):
         return [(w, s, s) for w, s in zip(script_words, sent_words)]
 
@@ -48,16 +49,23 @@ def align_words(script_words: list[str], sent_words: list[Pair]) -> list[tuple[s
     for op, a0, a1, b0, b1 in sm.get_opcodes():
         if op == "equal" or (op == "replace" and a1 - a0 == b1 - b0):
             out += [(script_words[a0 + k], sent_words[b0 + k], sent_words[b0 + k]) for k in range(a1 - a0)]
-        elif op == "replace" and a1 - a0 == 1:
-            out.append((script_words[a0], sent_words[b0], sent_words[b1 - 1]))
-        else:
+        elif op == "replace":  # na script words spoken as nb sent words: share them out in order
+            na, nb = a1 - a0, b1 - b0
+            for k in range(na):
+                first = b0 + k * nb // na
+                last = max(first, b0 + (k + 1) * nb // na - 1)
+                out.append((script_words[a0 + k], sent_words[first], sent_words[last]))
+        elif op == "delete":  # never sent (cannot happen with a recorded take): timed as the sent word beside it
+            near = sent_words[min(b0, len(sent_words) - 1)] if sent_words else ("", 0)
+            out += [(w, near, near) for w in script_words[a0:a1]]
+        else:  # insert
             out += [(w[0], w, w) for w in sent_words[b0:b1]]
     return out
 
 
 def language(video: Video, lang: str | None) -> str:
     code = lang or video.primary
-    languages = video.cfg.get("languages") or ["en"]
+    languages = video.languages
     if code not in languages:
         raise EVError(f"'{code}' is not one of this video's languages ({', '.join(languages)}); see `languages:` in video.yaml")
     return code
@@ -73,7 +81,8 @@ def _holds(video: Video, n: int, lang: str) -> dict:
     try:
         data = json.loads(f.read_text(encoding="utf-8"))
         return {"lead": float(data.get("lead", LEAD)), "tail": float(data.get("tail", TAIL)),
-                "after": {int(k): float(v) for k, v in (data.get("after") or {}).items()}}
+                "after": {int(k): float(v) for k, v in (data.get("after") or {}).items()},
+                "file": f.relative_to(video.dir).as_posix()}
     except (ValueError, TypeError, AttributeError) as e:
         raise EVError(f"{f}: not a valid hold file ({e})") from None
 
@@ -98,6 +107,9 @@ def _scene(video: Video, scene, lang: str, fps: int, cursor: int, probe: Callabl
         raise EVError(f"scene {n}: the timings of {mp3.name} do not cover every character of the text sent")
     hold = _holds(video, n, lang)
     lead, tail, after = hold.get("lead", LEAD), hold.get("tail", TAIL), hold.get("after", {})
+    if bad := sorted(k for k in after if not 1 <= k <= len(scene.paras)):
+        raise EVError(f"{hold['file']}: \"after\" names paragraph {bad[0]}, but scene {n} has {len(scene.paras)} "
+                      f"paragraphs (1 = the first)")
     total = probe(mp3)
 
     # Paragraph spans in the text that was sent (a respelled take can differ in length from the script).

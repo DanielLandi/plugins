@@ -22,6 +22,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 
 import bpy
 
@@ -52,23 +53,54 @@ def _encode(pattern, out):
         check=True)
 
 
+def _lock(fh):
+    if sys.platform == "win32":
+        import msvcrt
+        fh.seek(0)
+        msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)  # retries for 10 s, then raises
+    else:
+        import fcntl
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+
+
+def _unlock(fh):
+    if sys.platform == "win32":
+        import msvcrt
+        fh.seek(0)
+        msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+
+
 def write_clip_entry(name, frames, w, h):
-    """Add the clip to the video's clips.json, merging with the other clips' entries, with an atomic replace."""
+    """Add the clip to the video's clips.json, merging with the other clips' entries, with an atomic replace. Two
+    renders finishing at once take turns (clips.json.lock), so neither entry is lost."""
     video = _env("EV_VIDEO")
     if not video:
         raise SystemExit("EV_VIDEO is not set: run this through `blender <slug> <script> still|render`")
     path = os.path.join(video, "clips.json")
-    try:
-        with open(path, encoding="utf-8") as fh:
-            clips = json.load(fh)
-    except (OSError, ValueError):
-        clips = {}
-    clips[name] = {"frames": frames, "w": w, "h": h}
-    fd, tmp = tempfile.mkstemp(dir=video, suffix=".tmp")
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        json.dump(clips, fh, indent=1, sort_keys=True)
-        fh.write("\n")
-    os.replace(tmp, path)
+    with open(path + ".lock", "a+b") as lock:
+        _lock(lock)
+        try:
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    clips = json.load(fh)
+            except (OSError, ValueError):
+                clips = {}
+            clips[name] = {"frames": frames, "w": w, "h": h}
+            tmp = "%s.%d.%d.tmp" % (path, os.getpid(), threading.get_ident())
+            try:
+                with open(tmp, "w", encoding="utf-8") as fh:  # the usual file mode, like the file it replaces
+                    json.dump(clips, fh, indent=1, sort_keys=True)
+                    fh.write("\n")
+                os.replace(tmp, path)
+            except BaseException:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+                raise
+        finally:
+            _unlock(lock)
 
 
 def main(name, frames, render_fn):
@@ -102,5 +134,6 @@ def main(name, frames, render_fn):
         bpy.ops.render.render(write_still=True)
     out = os.path.join(_env("EV_SOURCE"), "clips", f"{cname}.mp4")
     _encode(os.path.join(folder, "f%05d.png"), out)
-    write_clip_entry(cname, frames, scene.render.resolution_x, scene.render.resolution_y)
+    pct = scene.render.resolution_percentage  # the frames are rendered at this share of the set size
+    write_clip_entry(cname, frames, scene.render.resolution_x * pct // 100, scene.render.resolution_y * pct // 100)
     print(f"CLIP {out} ({frames} frames)")

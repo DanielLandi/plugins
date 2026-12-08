@@ -25,7 +25,7 @@ def cost_of(service: str, units: float) -> float:
     from .errors import EVError
     if service not in _RATES:
         raise EVError(f"no price for '{service}' (known: {', '.join(sorted(_RATES))})")
-    if not math.isfinite(units) or units < 0:
+    if isinstance(units, bool) or not isinstance(units, (int, float)) or not math.isfinite(units) or units < 0:
         raise EVError(f"units must be a number, 0 or more (got {units})")
     price, per = _RATES[service]
     raw = Decimal(str(price)) * Decimal(str(units)) / Decimal(per)

@@ -248,3 +248,35 @@ def test_finish_never_overwrites_the_approved_film():
 def test_sample_guidance_fits_a_small_budget():
     text = " ".join((SKILLS / "make" / "references" / "narration.md").read_text(encoding="utf-8").split())
     assert "two or three sentences" not in text and "110 characters" in text
+
+
+def _prose(text):
+    """(line number, line) of the prose: not the front matter, code blocks or table rows."""
+    out, fence, front = [], False, text.startswith("---\n")
+    for i, line in enumerate(text.splitlines(), 1):
+        if front:
+            front = not (i > 1 and line == "---")
+            continue
+        if re.match(r"\s*```", line):
+            fence = not fence
+        elif not fence and not line.lstrip().startswith("|"):
+            out.append((i, line))
+    return out
+
+
+def test_skill_prose_is_wrapped_at_120_characters():
+    long = [f"{f.relative_to(REPO)}:{i} ({len(line)})" for f in _docs()
+            for i, line in _prose(f.read_text(encoding="utf-8")) if len(line) > 120]
+    assert long == []
+
+
+def test_research_asks_before_starting_a_video_for_a_claim_check():
+    text = " ".join((SKILLS / "research" / "SKILL.md").read_text(encoding="utf-8").split())
+    step = text[text.index("1. **Find the video.**"):text.index("2. **List the claims**")]
+    assert "ask" in step and "one claim" in step
+
+
+def test_the_brief_says_plainly_that_only_the_voice_is_never_decided_for_the_person():
+    text = " ".join((SKILLS / "make" / "references" / "brief.md").read_text(encoding="utf-8").split())
+    assert "Decide anything for them, never the voice" not in text
+    assert "never the voice" in text

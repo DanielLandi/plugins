@@ -2,6 +2,7 @@ import base64
 import importlib.util
 import json
 import os
+import re
 import sys
 import types
 
@@ -221,6 +222,7 @@ def test_commons_missing_file(ev_ws, monkeypatch):
 
 def test_blender_command_line(ev_ws, monkeypatch):
     v = make(ev_ws)
+    v.cfg["languages"] = ["en", "pt-BR"]
     (v.dir / "blender").mkdir(exist_ok=True)
     (v.dir / "blender" / "orbit.py").write_text("pass\n", encoding="utf-8")
     seen = {}
@@ -315,7 +317,7 @@ def test_blender_missing_is_explained(ev_ws, monkeypatch):
 
 
 @pytest.fixture
-def common(monkeypatch, tmp_path):
+def common(monkeypatch):
     """engine/blender/common.py imported with a fake bpy (Blender's Python is not here)."""
     frames_made = []
     scene = types.SimpleNamespace(
@@ -467,6 +469,107 @@ def test_two_parallel_music_beds_for_the_same_slot_pay_once(ev_ws, fake_gemini):
         return real(*a)
     http.set_transport(transport)
     got, errors = _race(lambda: music.make(v, 1, "pad", None), lambda: music.make(v, 1, "pad", None))
-    assert len(got) == 1 and len(errors) == 1 and isinstance(errors[0], EVError) and "exists" in str(errors[0])
+    assert len(got) == 1 and len(errors) == 1 and isinstance(errors[0], EVError)
+    assert re.search("exists|another command is making", str(errors[0]))
     assert len(calls) == 1 and len(rows(v)) == 1
     assert not list((v.source / "music").glob("*.part"))
+
+
+@pytest.mark.parametrize("licence,free", [("Not public domain", False), ("Public domain in the US only", True),
+                                          ("public domain", True), ("PD-US", True), ("CC0", True),
+                                          ("CC BY-SA 4.0 (public domain parts)", False)])
+def test_commons_free_licences_are_matched_from_the_start(licence, free):
+    assert commons.is_free(licence) is free
+
+
+def test_commons_a_drawing_is_saved_under_its_thumbnails_format(ev_ws, fake_commons):
+    # An SVG's thumburl is a PNG: the saved file is named .png, never "Map.svg" holding PNG bytes.
+    real = fake_commons.__call__
+
+    def svg(method, url, headers, body, timeout):
+        status, data = real(method, url, headers, body, timeout)
+        if b'"pages"' in data and b"Moon.jpg" in data and b"generator" not in url.encode():
+            data = (data.replace(b"File:Moon.jpg", b"File:Map of the sky.svg").replace(b"Moon-2400.jpg", b"Map-2400.svg.png")
+                    .replace(b"upload.example/Moon.jpg", b"upload.example/Map.svg"))
+        return status, data
+    http.set_transport(svg)
+    v = make(ev_ws)
+    out = commons.get(v, "File:Map of the sky.svg")
+    assert out.name == "Map_of_the_sky.png" and out.read_bytes() == PNG
+    assert json.loads((v.source / "credits.json").read_text(encoding="utf-8"))[0]["file"] == "images/Map_of_the_sky.png"
+
+
+def test_blender_refuses_a_language_the_video_does_not_have(ev_ws, monkeypatch):
+    v = make(ev_ws)
+    (v.dir / "blender").mkdir(exist_ok=True)
+    (v.dir / "blender" / "orbit.py").write_text("pass\n", encoding="utf-8")
+    monkeypatch.setattr(blender, "find_blender", lambda: "/opt/blender")
+    monkeypatch.setattr(blender, "_run", lambda *a, **k: pytest.fail("ran Blender"))
+    with pytest.raises(EVError, match="'fr' is not one of this video's languages"):
+        blender.run(v, "orbit", "render", "fr")
+
+
+def test_common_records_the_size_the_clip_is_rendered_at(common, monkeypatch, tmp_path):
+    video, _source = _env(monkeypatch, tmp_path)
+    sys.modules["bpy"].context.scene.render.resolution_percentage = 50
+    monkeypatch.setattr(sys, "argv", ["blender", "--", "render"])
+    common.main("orbit", 2, lambda f: None)
+    assert json.loads((video / "clips.json").read_text(encoding="utf-8"))["orbit"] == {"frames": 2, "w": 960, "h": 540}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
+def test_common_clips_json_keeps_a_normal_mode_and_no_temp_on_failure(common, monkeypatch, tmp_path):
+    video, _source = _env(monkeypatch, tmp_path)
+    common.write_clip_entry("a", 2, 10, 10)
+    assert (video / "clips.json").stat().st_mode & 0o777 == 0o666 & ~_umask()
+    monkeypatch.setattr(common.json, "dump", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
+    with pytest.raises(OSError):
+        common.write_clip_entry("b", 2, 10, 10)
+    assert sorted(p.name for p in video.iterdir()) == ["clips.json", "clips.json.lock"] or \
+        sorted(p.name for p in video.iterdir()) == ["clips.json"]
+
+
+def _umask():
+    old = os.umask(0)
+    os.umask(old)
+    return old
+
+
+def test_common_two_clips_written_at_once_both_stay(common, monkeypatch, tmp_path):
+    import threading
+    import time as _time
+    video, _source = _env(monkeypatch, tmp_path)
+    real_load = common.json.load
+
+    def slow_load(fh):  # widen the window between reading clips.json and replacing it
+        data = real_load(fh)
+        _time.sleep(0.3)
+        return data
+    (video / "clips.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(common.json, "load", slow_load)
+    threads = [threading.Thread(target=common.write_clip_entry, args=(name, 2, 10, 10)) for name in ("a", "b")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(json.loads((video / "clips.json").read_text(encoding="utf-8"))) == ["a", "b"]
+
+
+@pytest.mark.skipif(_real_blender() is None, reason="Blender is not installed")
+def test_real_blender_an_error_in_the_boot_line_exits_non_zero(ev_ws, monkeypatch):
+    v = make(ev_ws)
+    folder = v.dir / "blender"
+    folder.mkdir(exist_ok=True)
+    (folder / "fine.py").write_text("pass\n", encoding="utf-8")
+    monkeypatch.setattr(blender, "BOOT", "raise RuntimeError('the boot line failed')")
+    assert blender.run(v, "fine", "still", None) != 0
+
+
+@pytest.mark.skipif(_real_blender() is None, reason="Blender is not installed")
+def test_real_blender_a_refusal_from_the_helpers_exits_non_zero(ev_ws):
+    # common.main refuses a frame outside the clip with SystemExit("..."): Blender must not end that with 0.
+    v = make(ev_ws)
+    folder = v.dir / "blender"
+    folder.mkdir(exist_ok=True)
+    (folder / "short.py").write_text("from common import main\nmain('short', 2, lambda f: None)\n", encoding="utf-8")
+    assert blender.run(v, "short", "still", None, frame=5) != 0

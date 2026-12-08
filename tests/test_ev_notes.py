@@ -262,7 +262,7 @@ def test_a_page_opened_on_another_film_cannot_change_notes(notes_server):
 
 # --- the command -------------------------------------------------------------------------------------------------
 
-def test_notes_cli_lists(ev_ws, tmp_path, monkeypatch, capsys):
+def test_notes_cli_lists(ev_ws, monkeypatch, capsys):
     monkeypatch.setenv("EXPLAINER_VIDEOS_HOME", str(ev_ws.root))
     v = make_video(ev_ws)
     assert main(["notes", "sky"]) == 0
@@ -391,3 +391,110 @@ def test_post_origin_must_be_this_server_s_own_port_and_present(notes_server):
         assert e.value.code == 403
     assert post(url + "/api/notes", {"action": "add", "frame": 1, "text": "x"},
                 {"Origin": f"http://localhost:{port}"})[0] == 200
+
+
+# --- the deferred minors --------------------------------------------------------------------------------------------
+
+def _raw_post(url, length, body=b"{}"):
+    import http.client
+    host, port = url.removeprefix("http://").split(":")
+    conn = http.client.HTTPConnection(host, int(port), timeout=5)
+    conn.putrequest("POST", "/api/notes")
+    conn.putheader("Origin", url)
+    conn.putheader("Content-Type", "application/json")
+    conn.putheader("Content-Length", length)
+    conn.endheaders()
+    conn.send(body)
+    r = conn.getresponse()
+    status = r.status
+    conn.close()
+    return status
+
+
+@pytest.mark.parametrize("length", ["abc", "-5"])
+def test_a_bad_content_length_is_refused_at_once(notes_server, length):
+    url, _, _ = notes_server
+    assert _raw_post(url, length) == 400  # never a dropped connection, never a read that waits for the end
+
+
+def test_a_backwards_range_serves_the_whole_file(notes_server):
+    url, app, _ = notes_server
+    status, headers, body = get(url + f"/video?r={app.source['key']}", {"Range": "bytes=50-10"})
+    assert status == 200 and body == app.source["file"].read_bytes()
+    assert notes._range_of("bytes=50-10", 100) is None and notes._range_of("bytes=10-19", 100) == (10, 19)
+
+
+def test_a_post_with_a_foreign_host_is_refused(notes_server):
+    url, _, v = notes_server
+    req = urllib.request.Request(url + "/api/notes", data=b'{"action":"add","frame":1,"text":"x"}', method="POST",
+                                 headers={"Content-Type": "application/json", "Origin": url, "Host": "evil.example"})
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(req, timeout=10)
+    assert e.value.code == 403 and not (v.dir / "notes" / "notes.json").exists()
+
+
+@pytest.mark.parametrize("path", ["/notes/../video.yaml", "/notes/frames/../../video.yaml", "/notes/notes.json",
+                                  "/a/../../video.yaml", "/notes/frames/n1.jpg/..%2F..%2Fnotes.json"])
+def test_paths_out_of_the_notes_and_filmstrip_are_not_served(notes_server, path):
+    url, _, _ = notes_server
+    import http.client
+    host, port = url.removeprefix("http://").split(":")
+    conn = http.client.HTTPConnection(host, int(port), timeout=5)
+    conn.request("GET", path)  # sent as written: urllib would tidy the dots away
+    assert conn.getresponse().status == 404
+    conn.close()
+
+
+def test_a_note_on_another_film_cannot_be_edited_or_deleted(notes_server):
+    url, app, v = notes_server
+    old = {"id": "n1", "n": 1, "section": 1, "title": "t", "time": 0.1, "frame": 1, "text": "keep me", "drawing": [],
+           "render": "old", "render_file": "old.mp4", "key": "otherfilm"}
+    (v.dir / "notes").mkdir(exist_ok=True)
+    (v.dir / "notes" / "notes.json").write_text(json.dumps({"notes": [old], "next": 2}), encoding="utf-8")
+    for action in ({"action": "edit", "id": "n1", "text": "changed"}, {"action": "delete", "id": "n1"}):
+        status, data = post(url + "/api/notes", action)
+        assert status == 400 and "can be read here, not changed" in data["error"]
+    assert notes.read_notes(v)[0]["text"] == "keep me"
+
+
+def test_a_bad_marked_image_leaves_no_frame_behind(tmp_path):
+    store = notes.Notes(tmp_path / "notes")
+    src = {"file": tmp_path / "d.mp4", "label": "d", "key": "k"}
+    grabbed = []
+
+    def grab(n):
+        grabbed.append(n)
+        return tmp_path / "never.png"
+    with pytest.raises(EVError, match="JPEG data URL"):
+        store.add({"frame": 1, "text": "x", "marked": "data:image/jpeg;base64,***"}, src, FPS, SECS, grab=grab)
+    assert grabbed == [] and not (store.folder / "frames").exists() and store.all() == []
+
+
+@pytest.mark.parametrize("drawing", [{"tool": "pen"}, "a circle", 7])
+def test_a_drawing_must_be_a_list(tmp_path, drawing):
+    store = notes.Notes(tmp_path / "notes")
+    with pytest.raises(EVError, match="drawing"):
+        store.add({"frame": 1, "text": "x", "drawing": drawing}, {"file": tmp_path / "d.mp4", "label": "d", "key": "k"},
+                  FPS, SECS)
+
+
+def test_describe_reads_a_hand_edited_note_with_missing_fields(tmp_path):
+    out = notes.describe([{"id": "n4", "text": "too fast"}], tmp_path)
+    assert out.startswith("n4 · scene ? ") and '"too fast"' in out
+
+
+def test_a_stored_note_with_infinite_or_missing_numbers_still_loads(notes_server):
+    url, app, v = notes_server
+    note = {"id": "n1", "n": 1, "title": "t", "time": float("inf"), "frame": 3, "fps": float("nan"), "text": "ok",
+            "drawing": [], "render": "sky", "key": app.source["key"]}
+    (v.dir / "notes").mkdir(exist_ok=True)
+    (v.dir / "notes" / "notes.json").write_text(json.dumps({"notes": [note], "next": 2}), encoding="utf-8")
+    body = get(url + "/api/state")[2]
+    shown = json.loads(body.decode("utf-8"), parse_constant=lambda c: pytest.fail(f"{c} in the page's JSON"))
+    assert shown["notes"][0]["time"] == 0 and shown["notes"][0]["fps"] == 0 and shown["notes"][0]["section"] == 0
+
+
+def test_a_note_id_or_image_with_a_trailing_newline_is_not_taken():
+    assert not notes.NOTE_ID_RE.fullmatch("n1\n") and notes._note_id("n1\n") is False
+    assert notes._note_id("n12") is True and notes._note_image("frames/n1.jpg\n") is None
+    assert notes._note_image("frames/n1-marked.jpg") == "frames/n1-marked.jpg"

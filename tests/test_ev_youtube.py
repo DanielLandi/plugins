@@ -2,6 +2,7 @@ import json
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -358,3 +359,120 @@ def test_thumbs_render_through_the_engine(ev_ws, engine_env):
     assert files[0].stat().st_size < 2_000_000
     with Image.open(files[2]) as im:
         assert im.size[0] == 168
+
+
+# ---- the deferred minors ------------------------------------------------------------------------------------------
+
+def test_each_title_is_a_bullet_line(ev_ws):
+    v = lever_video(ev_ws)
+    (v.dir / "youtube.md").write_text(YOUTUBE_MD.replace("- How a lever works\n- Why a long handle helps",
+                                                         "How a lever works, or why a long handle helps"),
+                                      encoding="utf-8")
+    with pytest.raises(EVError, match="Title options.*no `- ` line"):
+        youtube.description(v, None)
+
+
+def test_a_heading_that_is_not_one_of_the_videos_languages_is_an_ordinary_section(ev_ws):
+    v = lever_video(ev_ws)
+    (v.dir / "youtube.md").write_text(YOUTUBE_MD.replace("## Description", "## FAQ\nAsked often.\n\n## Description"),
+                                      encoding="utf-8")
+    sections = youtube.parse_youtube_md((v.dir / "youtube.md").read_text(encoding="utf-8"), "en", "en", ["en"])
+    assert sections["faq"] == "Asked often." and sections["description"].startswith("A lever turns")
+    md = YOUTUBE_MD + "\n## FAQ\n- not a title\n\n## pt-BR\n### Title options\n- Alavanca\n### Description\nTexto.\n"
+    assert youtube.parse_youtube_md(md, "en", "en", ["en", "pt-BR"])["faq"] == "- not a title"
+    assert youtube.parse_youtube_md(md, "pt-BR", "en", ["en", "pt-BR"])["title options"] == "- Alavanca"
+
+
+def test_a_citation_ending_in_a_full_stop_gets_no_second_one(ev_ws):
+    v = lever_video(ev_ws)
+    (v.dir / "sources.md").write_text(
+        "# Sources\n\n- **[S1]** A. Writer, How levers work, 2001 ed. — Read: chapter 1. Supports: \"a lever\".\n"
+        "- **[S2]** B. Author, Why does torque add up? https://example.org/torque — Read: all. Supports: \"torque\".\n",
+        encoding="utf-8")
+    (v.dir / "youtube.md").write_text(YOUTUBE_MD, encoding="utf-8")
+    _, pinned = youtube.description(v, None)
+    assert ".." not in pinned and "[S1] A. Writer, How levers work, 2001 ed.\n" in pinned
+    assert "[S2] B. Author, Why does torque add up? https://example.org/torque\n" in pinned
+
+
+def test_no_pinned_file_when_there_is_nothing_to_pin(ev_ws):
+    v = lever_video(ev_ws)
+    (v.dir / "sources.md").write_text("# Sources\n", encoding="utf-8")
+    (v.dir / "youtube.md").write_text(YOUTUBE_MD.split("## Notes on simplifications")[0], encoding="utf-8")
+    out = v.results / "youtube"
+    out.mkdir(parents=True)
+    (out / "pinned.txt").write_text("an old comment\n", encoding="utf-8")
+    assert [p.name for p in youtube.write_description(v, None)] == ["description.txt"]
+    assert not (out / "pinned.txt").exists()
+
+
+@pytest.mark.skipif(not hasattr(__import__("os"), "umask") or __import__("sys").platform == "win32", reason="POSIX modes")
+def test_package_files_get_the_usual_file_mode(ev_ws):
+    import os
+    v = lever_video(ev_ws)
+    old = os.umask(0o022)
+    try:
+        f = youtube.write_captions(v, None)[0]
+    finally:
+        os.umask(old)
+    assert f.stat().st_mode & 0o777 == 0o644
+
+
+def _png(tmp_path, size):
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        pytest.skip("ffmpeg not installed")
+    png = tmp_path / f"in-{size}.png"
+    subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"testsrc2=size={size}:rate=1",
+                    "-frames:v", "1", str(png)], check=True)
+    return png
+
+
+def test_a_thumbnail_that_is_not_16_9_is_refused_not_stretched(ev_ws, tmp_path):
+    v = lever_video(ev_ws)
+    with pytest.raises(EVError, match="1080x1080.*16:9"):
+        youtube.finish_thumb(v, _png(tmp_path, "1080x1080"), "square", None)
+    assert not list((v.results / "youtube").glob("thumb-square*"))
+
+
+def test_an_oversized_thumbnail_is_not_left_behind(ev_ws, tmp_path, monkeypatch):
+    v = lever_video(ev_ws)
+    monkeypatch.setattr(youtube, "THUMB_BYTES", 10)
+    with pytest.raises(EVError, match="over 2 MB"):
+        youtube.finish_thumb(v, _png(tmp_path, "1920x1080"), "main", None)
+    assert not list((v.results / "youtube").glob("thumb-main*"))
+
+
+def test_thumbs_move_the_language_s_old_thumbnails_aside(ev_ws, tmp_path, monkeypatch):
+    import contextlib
+    v = lever_video(ev_ws, languages=("en", "pt-BR"))
+    out = v.results / "youtube"
+    out.mkdir(parents=True)
+    for name in ("thumb-old.jpg", "thumb-old.320.jpg", "thumb-old.168.jpg", "thumb-old.pt-BR.jpg", "thumb-main.jpg"):
+        (out / name).write_bytes(b"old")
+    png = _png(tmp_path, "1920x1080")
+
+    @contextlib.contextmanager
+    def session(video, code):
+        yield None, None, {}
+    monkeypatch.setattr(youtube, "engine_session", session)
+    monkeypatch.setattr(youtube.engine, "tool", lambda rt, name: ["tsx"])
+
+    def render(cmd, rt, env):
+        work = Path(cmd[cmd.index("--out") + 1])
+        work.mkdir(parents=True, exist_ok=True)
+        shutil.copy(png, work / "main.png")
+        return 0
+    monkeypatch.setattr(youtube.engine, "run_node", render)
+    youtube.thumbs(v, None)
+    assert sorted(p.name for p in out.iterdir()) == ["earlier-thumbs", "thumb-main.168.jpg", "thumb-main.320.jpg",
+                                                     "thumb-main.jpg", "thumb-old.pt-BR.jpg"]
+    assert sorted(p.name for p in (out / "earlier-thumbs").iterdir()) == ["thumb-old.168.jpg", "thumb-old.320.jpg",
+                                                                          "thumb-old.jpg"]
+    assert "thumb-old.jpg" not in youtube.page(v).read_text(encoding="utf-8")
+
+
+def test_frame_is_refused_for_steps_that_do_not_use_it(ev_ws, run_ev):
+    lever_video(ev_ws)
+    r = run_ev("youtube", "sky", "captions", "--frame", "12")
+    assert r.returncode != 0 and "--frame" in r.stderr and "thumbs" in r.stderr

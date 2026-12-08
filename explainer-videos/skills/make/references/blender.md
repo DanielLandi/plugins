@@ -41,10 +41,12 @@ uv run "${CLAUDE_PLUGIN_ROOT}/scripts/explainer-videos.py" blender <slug> <scrip
 uv run "${CLAUDE_PLUGIN_ROOT}/scripts/explainer-videos.py" blender <slug> <script> render
 ```
 
-`still` renders one frame (`--frame`, from 0 to the clip's last frame; default 0) into the work folder and prints its path: look at a frame where
-something happens before paying the time of a full `render`. After the render, look at the clip in place with the scene's stills (`stills <slug> <scene> --cues`
-and `--every 30`): its start, middle and end. A long render can run in the background. A script that uses
-`Narration` needs the timeline, so run `timeline <slug>` first.
+`still` renders one frame (`--frame`, from 0 to the clip's last frame; default 0) into the work folder and prints
+its path: look at a frame where something happens before paying the time of a full `render`. After the render,
+look at the clip in place with the scene's stills (`stills <slug> <scene> --cues` and `--every 30`): its start,
+middle and end. A long render can run in the background. A script that uses `Narration` needs the timeline, so run
+`timeline <slug>` first. `cues check` reads the scripts too: a script that opens one scene's narration
+(`Narration(4)`) has its `cue` and `cue_end` phrases checked with that scene's.
 
 A transparent still for `<Cut>` (a 3D model standing on a 2D frame): the script sets
 `bpy.context.scene.render.film_transparent = True` and `scene.render.image_settings.color_mode = 'RGBA'`, `still`

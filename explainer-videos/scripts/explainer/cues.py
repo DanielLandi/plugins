@@ -1,7 +1,8 @@
 """Check that every narration phrase the scene code is timed to is still said, in every language.
 
-Scene code names a phrase with `cue(ID, "phrase", n)` / `cueEnd(...)` (or the short forms `c`, `ce`). The phrase is
-looked up in the narration of the scene; `n` is the occurrence (default 1).
+Scene code names a phrase with `cue(ID, "phrase", n)` / `cueEnd(...)` (or the short forms `c`, `ce`); a Blender script
+with `Narration(<scene>)` and `.cue("phrase", n)` / `.cue_end(...)`. The phrase is looked up in the narration of the
+scene; `n` is the occurrence (default 1).
 
 A second language's scene code is the same, so `cues.<lang>.json` maps each phrase to the one spoken at the same
 moment, per scene: {"3": {"phrase[#n]": "frase[#n]", "end:phrase": "..."}} ("end:" for cueEnd only). A phrase is
@@ -19,6 +20,9 @@ from .timeline import language
 from .video import Video
 
 CALL = re.compile(r"""\b(cueEnd|cue|ce|c)\(\s*(?:ID\s*,\s*|\d+\s*,\s*)?(['"`])((?:\\.|(?!\2).)*)\2\s*(?:,\s*(\d+))?""")
+# Blender scripts: `n = Narration(4)` then `n.cue("phrase")` / `n.cue_end("phrase", 2)`.
+NARRATION = re.compile(r"\bNarration\(\s*(\d+)")
+PY_CALL = re.compile(r"""\.(cue_end|cue)\(\s*(['"])((?:\\.|(?!\2).)*)\2\s*(?:,\s*(\d+))?""")
 
 
 def _plain(s: str) -> str:
@@ -43,16 +47,22 @@ def key_of(phrase: str, nth: int) -> str:
 
 
 def _full_calls(video: Video, scene: int) -> dict[tuple[str, int, bool], str]:
-    """(phrase, nth, is cueEnd) -> the first file that names it."""
+    """(phrase, nth, is cueEnd) -> the first file that names it: the scene's code, then every Blender script that
+    opens this scene's narration (`Narration(<scene>)`, and no other scene's)."""
     root = video.dir / "scenes"
     files = [root / f"S{scene:02d}.tsx", *sorted((root / f"s{scene:02d}").glob("*.ts*"))]
     seen: dict[tuple[str, int, bool], str] = {}
-    for f in files:
-        if not f.is_file():
-            continue
-        for m in CALL.finditer(f.read_text(encoding="utf-8")):
+
+    def add(f: Path, pattern: re.Pattern, ends: tuple[str, ...]) -> None:
+        for m in pattern.finditer(f.read_text(encoding="utf-8")):
             phrase = m.group(3).replace("\\'", "'").replace('\\"', '"').replace("\\`", "`")
-            seen.setdefault((phrase, int(m.group(4) or 1), m.group(1) in ("cueEnd", "ce")), f.name)
+            seen.setdefault((phrase, int(m.group(4) or 1), m.group(1) in ends), f.name)
+    for f in files:
+        if f.is_file():
+            add(f, CALL, ("cueEnd", "ce"))
+    for f in sorted((video.dir / "blender").glob("*.py")):
+        if {int(x) for x in NARRATION.findall(f.read_text(encoding="utf-8"))} == {scene}:
+            add(f, PY_CALL, ("cue_end",))
     return seen
 
 
@@ -117,7 +127,7 @@ def _primary(video: Video, tl: dict, scenes: list[int], all_: bool) -> list[str]
 
 def _second(video: Video, lang: str, tl: dict, scenes: list[int], all_: bool) -> list[str]:
     pt = _load(video, lang)
-    f = video.dir / f"cues{video.lang_suffix(lang)}.json"
+    f = video.cues_path(lang)
     try:
         every = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
     except ValueError as e:
@@ -164,7 +174,8 @@ def _second(video: Video, lang: str, tl: dict, scenes: list[int], all_: bool) ->
                     else:
                         fine.append(f"{phrase}{'' if nth == 1 else f' #{nth}'} -> {table[k]}")
         if all_:
-            out.append(f"== scene {n}: {len(done)} phrases, {len(missing)} missing, {len(fine) + len(look)} working: " + " | ".join(fine))
+            out.append(f"== scene {n}: {len(done)} phrases, {len(missing)} missing, {len(look)} to look at, "
+                       f"{len(fine)} fine: " + " | ".join(fine))
         out += [f"MISSING scene {n}: {m}" for m in missing] + [f"LOOK scene {n}: {m}" for m in look]
     return out
 

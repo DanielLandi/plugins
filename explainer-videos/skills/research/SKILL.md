@@ -24,8 +24,9 @@ Every command is the plugin's CLI: `uv run "${CLAUDE_PLUGIN_ROOT}/scripts/explai
 
 ## Steps
 
-1. **Find the video.** Sources live in a video's folder. If the person has none yet, start one (free; it needs the
-   setup skill's `init` first):
+1. **Find the video.** Sources live in a video's folder. If the person has none yet, ask before you start one:
+   to check one claim or a few, answer in the conversation with the sources you opened, and make no folder. When
+   they want a video, or a `sources.md` to keep, start one (free; it needs the setup skill's `init` first):
 
    ```bash
    uv run "${CLAUDE_PLUGIN_ROOT}/scripts/explainer-videos.py" new <slug> --title "<working title>"

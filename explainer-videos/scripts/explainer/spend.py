@@ -40,6 +40,11 @@ def _money(x: float) -> str:
     return f"${x:.2f}"
 
 
+def _amount(x) -> bool:
+    """A finite number, 0 or more (never a bool or a string)."""
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and x >= 0
+
+
 def _cost_of(cell: str, where: str) -> float:
     m = _COST.fullmatch(cell)
     if not m or not math.isfinite(value := float(m.group(1))):
@@ -52,6 +57,8 @@ class Ledger:
     commands never pass the cap together. Existing text is never dropped; a table it cannot read is refused."""
 
     def __init__(self, path: Path, cap: float):
+        if not _amount(cap):
+            raise EVError(f"the cap must be a number of dollars, 0 or more (got {cap!r})")
         self.path = Path(path)
         self.cap = float(cap)
 
@@ -104,10 +111,10 @@ class Ledger:
         tmp.write_text(text, encoding="utf-8")
         os.replace(tmp, self.path)
 
-    def open(self, service: str, what: str | Callable[[], str], units, cost: float) -> int:
+    def begin(self, service: str, what: str | Callable[[], str], units, cost: float) -> int:
         """Record a call about to be made; returns its row number. Raises before writing if it would pass the cap.
         `what` may be a function: it runs under the lock once the cap allows the call (to pick a take number)."""
-        if not math.isfinite(cost) or cost < 0:
+        if not _amount(cost):
             raise EVError(f"a call's cost must be a number, 0 or more (got {cost})")
         with self._locked():
             text = self._read()
@@ -140,23 +147,26 @@ class Ledger:
             if not 1 <= row <= len(rows):
                 raise EVError(f"{self.path} has no row {row}")
             i, cells = rows[row - 1]
+            if cells[-1] != "open":
+                raise EVError(f"{self.path}: row {row} is already {cells[-1]}; only an open row is closed")
             lines = text.splitlines()
             lines[i] = "| " + " | ".join(cells[:-1] + [state]) + " |"
             self._write("\n".join(lines) + "\n")
 
 
 def claim(path: Path) -> Path:
-    """Reserve `path` for a paid call in flight, as `<path>.part`; call it from Ledger.open's `what` so the number
+    """Reserve `path` for a paid call in flight, as `<path>.part`; call it from Ledger.begin's `what` so the number
     is picked under the ledger's lock. Raises when the file or its claim exists. Returns path."""
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + ".part")
+    if path.exists():
+        raise EVError(f"{path.name} exists: it is never overwritten")
     try:
-        if path.exists():
-            raise FileExistsError
         with part.open("x", encoding="utf-8"):
             pass
     except FileExistsError:
-        raise EVError(f"{path.name} exists, or another command is making it: it is never overwritten") from None
+        raise EVError(f"another command is making {path.name} now. If none is running (one was stopped before it "
+                      f"finished), delete {part} and try again") from None
     return path
 
 

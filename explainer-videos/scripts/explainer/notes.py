@@ -12,6 +12,7 @@ it shows and lists those on other films read-only. Note numbers never repeat wit
 import base64
 import hashlib
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -33,12 +34,21 @@ THUMB_STEP = 1.0     # seconds between filmstrip frames
 THUMB_WIDTH = 320
 POSTER_WIDTH = 960
 MAX_BODY = 40 * 1024 * 1024
-NOTE_ID_RE = re.compile(r"^n[0-9]+$")
-NOTE_IMAGE_RE = re.compile(r"^(frames/n[0-9]+(?:-marked)?\.jpg)$")
+NOTE_ID_RE = re.compile(r"n[0-9]+")                        # whole strings only: fullmatch, never `$`
+NOTE_IMAGE_RE = re.compile(r"(frames/n[0-9]+(?:-marked)?\.jpg)")
 KEY_BYTES = 1 << 20  # a film's fingerprint reads this much from each end of the file
 FRAME_CACHE = 200          # full-size frames kept in the work folder (the newest)
 KEEP_OTHER_ASSETS = 3     # other films' filmstrips kept
 FRESH_ASSETS = 3600       # seconds: a folder this new may be a filmstrip another page is still making
+
+
+def _note_id(nid) -> bool:
+    return bool(NOTE_ID_RE.fullmatch(str(nid)))
+
+
+def _note_image(path) -> str | None:
+    """path when it names a note's frame image (frames/n<N>[-marked].jpg), else None."""
+    return path if isinstance(path, str) and NOTE_IMAGE_RE.fullmatch(path) else None
 
 
 def clock(t: float) -> str:
@@ -84,7 +94,7 @@ def pick_film(video: Video, lang: str | None, mp4: Path | None) -> Path:
         return file
     code = language(video, lang)
     suffix = video.lang_suffix(code)
-    others = [f".{c}" for c in (video.cfg.get("languages") or ["en"]) if c != code]
+    others = [f".{c}" for c in video.languages if c != code]
     found = []
     for f in video.results.glob(f"{video.slug}*.mp4") if video.results.is_dir() else []:
         if f.stem.endswith(".part"):
@@ -249,16 +259,22 @@ class Notes:
         tmp.write_text(json.dumps({"notes": notes, "next": next_n}, indent=1, ensure_ascii=False), encoding="utf-8")
         tmp.replace(self.file)
 
-    def _image(self, name: str, data_url: str | None) -> str | None:
+    @staticmethod
+    def _decoded(data_url) -> bytes | None:
+        """The JPEG bytes of a data URL (None when there is none); raises on anything else."""
         if not data_url:
             return None
-        head, _, b64 = data_url.partition(",")
+        head, _, b64 = str(data_url).partition(",")
         if head != "data:image/jpeg;base64":
             raise EVError("a frame image must be a JPEG data URL")
         try:
-            data = base64.b64decode(b64, validate=True)
+            return base64.b64decode(b64, validate=True)
         except ValueError:
             raise EVError("a frame image must be a JPEG data URL") from None
+
+    def _image(self, name: str, data: bytes | None) -> str | None:
+        if data is None:
+            return None
         (self.folder / "frames").mkdir(parents=True, exist_ok=True)
         (self.folder / "frames" / name).write_bytes(data)
         return f"frames/{name}"
@@ -275,11 +291,14 @@ class Notes:
         """A note on the frame `body["frame"]` of source ({file, label, key}: the film on the page)."""
         text = str(body.get("text") or "").strip()
         drawing = body.get("drawing") or []
+        if not isinstance(drawing, list):
+            raise EVError("a note's drawing must be a list of strokes")
         if not text and not drawing:
             raise EVError("a note needs words or a drawing")
         frame = int(body["frame"])
         if frame < 0:
             raise EVError("frame must be 0 or more")
+        marked = self._decoded(body.get("marked"))  # checked before the frame is grabbed: no orphan image
         when = round(frame / fps, 3)
         section = next((s for s in sections if s["from"] <= when < s["to"]), sections[-1])
         with self.lock:
@@ -290,13 +309,13 @@ class Notes:
                     "title": section["title"], "time": when, "frame": frame, "fps": fps, "render": source["label"],
                     "render_file": Path(source["file"]).name, "key": source.get("key"), "text": text,
                     "drawing": drawing, "image": self._grabbed(nid, frame, grab) if grab else None,
-                    "marked": self._image(f"{nid}-marked.jpg", body.get("marked"))}
+                    "marked": self._image(f"{nid}-marked.jpg", marked)}
             notes.append(note)
             self._write(notes, n + 1)
         return note
 
     def _find(self, notes: list[dict], nid: str) -> dict:
-        note = next((x for x in notes if x["id"] == nid), None) if NOTE_ID_RE.match(str(nid)) else None
+        note = next((x for x in notes if x.get("id") == nid), None) if _note_id(nid) else None
         if note is None:
             raise EVError(f"no note {nid!r}")
         return note
@@ -324,10 +343,14 @@ class Notes:
 def describe(notes: list[dict], folder: Path) -> str:
     """The notes as Claude reads them: scene, time, frame of which film, the words, the images."""
     out = []
-    for x in notes:
-        out.append(f"{x['id']} · scene {x['section']} {x.get('title', '')} · {clock(x['time'])} · frame {x['frame']} of "
-                   f"{x['render']} ({x['render_file']})")
-        out.append(f"  {json.dumps(x['text'], ensure_ascii=False)}" if x["text"] else "  (a drawing, no words)")
+    for x in notes:  # notes.json may have been edited by hand: every field may be missing
+        try:
+            when = clock(float(x.get("time") or 0))
+        except (TypeError, ValueError):
+            when = "?"
+        out.append(f"{x.get('id', '?')} · scene {x.get('section', '?')} {x.get('title', '')} · {when} · frame "
+                   f"{x.get('frame', '?')} of {x.get('render', '?')} ({x.get('render_file', '?')})")
+        out.append(f"  {json.dumps(x['text'], ensure_ascii=False)}" if x.get("text") else "  (a drawing, no words)")
         if x.get("marked"):
             out.append(f"  drawn on: {folder / x['marked']}")
         if x.get("image"):
@@ -354,16 +377,17 @@ class NotesPage:
         """A note as the page shows it: `src` is its picture's address, which changes whenever the picture does.
         notes.json may have been edited by hand: the numbers the page writes into its markup are coerced, and a note
         whose id is not n<N> is left out."""
-        if not NOTE_ID_RE.match(str(note.get("id"))):
+        if not _note_id(note.get("id")):
             return None
-        for k, cast in (("frame", int), ("time", float), ("fps", float), ("n", int)):
+        for k, cast in (("frame", int), ("time", float), ("fps", float), ("n", int), ("section", int)):
             try:
-                note = {**note, k: cast(note.get(k) or 0)}
-            except (TypeError, ValueError):
+                value = cast(note.get(k) or 0)
+                note = {**note, k: value if math.isfinite(value) else 0}  # Infinity / NaN would break the page's JSON
+            except (TypeError, ValueError, OverflowError):
                 note = {**note, k: 0}
         img = note.get("marked") or note.get("image")
         src = None
-        if img and NOTE_IMAGE_RE.match(img):
+        if _note_image(img):
             file = self.notes.folder / img
             src = f"/notes/{img}?v={file.stat().st_mtime_ns if file.is_file() else 0}"
         return {**note, "src": src}
@@ -423,7 +447,7 @@ def _range_of(header: str | None, size: int) -> tuple[int, int] | None:
         a, b = int(m[1]), int(m[2]) if m[2] else size - 1
     else:
         a, b = max(0, size - int(m[2])), size - 1
-    return (a, min(b, size - 1)) if a < size else None
+    return (a, min(b, size - 1)) if a < size and a <= b else None  # a backwards range is ignored: the whole file
 
 
 def send_file(handler: BaseHTTPRequestHandler, file: Path, kind: str, cache: str = "no-store") -> None:
@@ -486,9 +510,9 @@ def make_handler(app: NotesPage):
                 m = re.match(r"^/a/([0-9a-f]+)/(thumbs|posters)/([0-9]+\.jpg)$", route)
                 if m and m[1] == app.assets["key"]:
                     return self.send_file(app.build / m[1] / m[2] / m[3], "image/jpeg", "max-age=3600, immutable")
-                m = NOTE_IMAGE_RE.match(route.removeprefix("/notes/")) if route.startswith("/notes/") else None
-                if m:
-                    return self.send_file(app.notes.folder / m[1], "image/jpeg", "no-cache")
+                img = _note_image(route.removeprefix("/notes/")) if route.startswith("/notes/") else None
+                if img:
+                    return self.send_file(app.notes.folder / img, "image/jpeg", "no-cache")
             except (EVError, ValueError) as e:
                 return self.send_json({"error": str(e)}, 400)
             self.send_error(404)
@@ -499,7 +523,12 @@ def make_handler(app: NotesPage):
             port = self.server.server_address[1]
             if self.headers.get("Origin") not in (f"http://127.0.0.1:{port}", f"http://localhost:{port}"):
                 return self.send_error(403)
-            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if length < 0:  # never read to the end of a connection the browser keeps open
+                return self.send_json({"error": "a request needs its Content-Length"}, 400)
             if length > MAX_BODY:
                 return self.send_json({"error": "too large"}, 413)
             try:

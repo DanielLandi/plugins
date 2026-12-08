@@ -34,17 +34,19 @@ sheets. Look at every sheet.
 
 The published name is `<slug>.mp4` (`<slug>.<code>.mp4` for another language): it is the file the person uploads,
 and `youtube <slug> thumbs --frame` and `render <slug> music` without `--as` read it. An approved file there is
-never overwritten: `render … final`, `audio` and `music` without `--as` refuse when the published file exists, and
-only `--replace` overwrites it (use it only when the person said to replace that file, never to get past the
-refusal). Every render writes `<name>.part.mp4` first and takes the name only when it succeeded, so a failed render
-leaves the earlier file as it was. So once a `<slug>.mp4` has been approved, a new version is rendered under its own
-name, as in `render <slug> final --as <slug>-round-3`, and when the person approves it the old file is moved aside
-before the new one takes the name:
+never overwritten: `render … final`, `audio` and `music` refuse to write over a published film or music film
+(whatever `--as` name leads there), and only `--replace` overwrites it (use it only when the person said to replace
+that file, never to get past the refusal). Every render writes `<name>.part.mp4` first and takes the name only when
+it succeeded, so a failed render leaves the earlier file as it was. So once a `<slug>.mp4` has been approved, a new
+version is rendered under its own name, as in `render <slug> final --as <slug>-round-3`, and when the person
+approves it the old file is moved aside before the new one takes the name:
 
 1. In the results folder (`where <slug>`), rename `<slug>.mp4` to `<slug>.v<n>.mp4`, with `n` the next free
    number, and its `<slug>.music.mp4` to `<slug>.v<n>.music.mp4` if there is one. Nothing is deleted.
 2. Rename the approved round's `<slug>-round-3.mp4` (and `.music.mp4`) to `<slug>.mp4` (and `<slug>.music.mp4`).
 
+For another language the same steps take its code before `.mp4`: `<slug>.<code>.mp4` becomes
+`<slug>.v<n>.<code>.mp4` (and `.music.mp4` likewise), and `<slug>-round-3.<code>.mp4` becomes `<slug>.<code>.mp4`.
 Do the renames with your file tools, and list both in `report.md`.
 
 - `render <slug> audio` redoes only the loudness pass on the last render (after a change of target), without

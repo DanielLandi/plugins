@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .engine import PLUGIN_ENGINE
 from .errors import EVError
+from .timeline import language
 from .video import Video
 
 ENGINE_BLENDER = PLUGIN_ENGINE / "blender"
@@ -40,10 +41,11 @@ def run(video: Video, script: str, mode: str, lang: str | None, frame: int | Non
     path = video.dir / "blender" / (script if script.endswith(".py") else script + ".py")
     if not path.is_file():
         raise EVError(f"no script {path}: write it in the video's blender/ folder")
+    code = language(video, lang)
     env = dict(os.environ)
     env.update(EV_BLENDER_PATH=json.dumps([str(ENGINE_BLENDER), str(path.parent)]),
                EV_VIDEO=str(video.dir), EV_SOURCE=str(video.source), EV_WORK=str(video.work),
-               EV_LANG=lang or video.primary, EV_PRIMARY=video.primary)
+               EV_LANG=code, EV_PRIMARY=video.primary)
     args = [mode] + ([str(frame)] if frame is not None else [])
     return _run([find_blender(), "-b", "--python-exit-code", "1", "--python-expr", BOOT, "-P", str(path), "--", *args],
                 env=env).returncode

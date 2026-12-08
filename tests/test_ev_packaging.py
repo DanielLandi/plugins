@@ -22,7 +22,7 @@ def test_versions_agree():
     market = json.loads((REPO / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
     entry = next(p for p in market["plugins"] if p["name"] == "explainer-videos")
     assert plugin["name"] == "explainer-videos"
-    assert plugin["version"] == entry["version"] == explainer.__version__ == "0.1.1"
+    assert plugin["version"] == entry["version"] == explainer.__version__ == "0.1.2"
     assert entry["source"] == "./explainer-videos" and entry["category"] == "education"
 
 
@@ -46,9 +46,9 @@ def test_help_runs(run_ev):
 
 
 def test_version_and_doctor_first_line(run_ev):
-    assert run_ev("--version").stdout.strip().endswith("0.1.1")
+    assert run_ev("--version").stdout.strip().endswith("0.1.2")
     r = run_ev("doctor", "--no-install", "--no-keys")
-    assert r.stdout.splitlines()[0] == "ok   explainer-videos 0.1.1"
+    assert r.stdout.splitlines()[0] == "ok   explainer-videos 0.1.2"
 
 
 def test_error_is_one_line(run_ev):
@@ -90,7 +90,7 @@ def _text_io_misses(source: str) -> list[int]:
         if name == "open" and isinstance(func, ast.Name):
             mode = node.args[1].value if len(node.args) > 1 and isinstance(node.args[1], ast.Constant) else mode_kw
         elif name == "open" and isinstance(func, ast.Attribute) and not (
-                isinstance(func.value, ast.Name) and func.value.id in {"os", "io", "codecs", "tarfile", "gzip", "webbrowser", "ledger"}):
+                isinstance(func.value, ast.Name) and func.value.id in {"os", "io", "codecs", "tarfile", "gzip", "webbrowser"}):
             mode = node.args[0].value if node.args and isinstance(node.args[0], ast.Constant) else mode_kw
         else:
             mode = "b"

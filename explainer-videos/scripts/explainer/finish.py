@@ -1,6 +1,7 @@
 """Render the film and finish it: Remotion render, two-pass loudness with a 4x-oversampled limiter, the optional
 music bed (looped, quiet under the voice, rising where nobody speaks), contact sheets and a loudness measurement."""
 import json
+import math
 import os
 import re
 import shutil
@@ -9,7 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 from . import engine
-from .build import _engine
+from .build import engine_session
 from .errors import EVError
 from .style import load_style
 from .timeline import language
@@ -82,17 +83,32 @@ def _ffmpeg_to(cmd: list[str], dst: Path, what: str) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
     try:
         _run([*cmd, str(part)], what)
-        os.replace(part, dst)
+        try:
+            os.replace(part, dst)
+        except PermissionError as e:  # Windows: the film is open in a player or the notes page
+            raise EVError(f"cannot write {dst.name} in {dst.parent}: it is open in another program (a player or the "
+                          f"notes page); close it and run the command again") from e
     finally:
         part.unlink(missing_ok=True)
 
 
-def _refuse_published(video: Video, out: Path, code: str, name: str | None, replace: bool, how: str) -> None:
-    """A published film (one written without --as) is overwritten only with --replace."""
-    if name is None and not replace and out.exists():
-        lang = f" --lang {code}" if code != video.primary else ""
-        raise EVError(f"{out.name} is already published in {out.parent}: run `render {video.slug} {how}{lang} "
-                      f"--as <new name>` to keep it and write a new file, or add --replace to overwrite it")
+def _published(video: Video) -> set[Path]:
+    """Every published file of the video: the film and its music film, in each language."""
+    codes = video.languages
+    return {p for code in codes for p in (video.film(code, None), music_path(video, code, None))}
+
+
+def _refuse_published(video: Video, out: Path, code: str, replace: bool, how: str) -> None:
+    """A published film is overwritten only with --replace, whatever --as name led to it."""
+    if replace or not out.exists() or out not in _published(video):
+        return
+    lang = f" --lang {code}" if code != video.primary else ""
+    if how == "final":
+        way = f"run `render {video.slug} final{lang} --as <new name>` to keep it and write a new file"
+    else:  # audio redoes an earlier render of that name, music goes under <name>.mp4: a new --as name has neither
+        way = ("rename it aside first (to the next free <name>.v<n>.mp4, as in the finish reference's rename "
+               "steps)")
+    raise EVError(f"{out.name} is already published in {out.parent}: {way}, or add --replace to overwrite it")
 
 
 def _raw_path(video: Video, code: str, name: str | None, kind: str) -> Path:
@@ -115,6 +131,9 @@ def _loudnorm_stats(src: Path, target: float) -> dict:
 def loudnorm(src: Path, dst: Path, target: float) -> None:
     """Two passes: measure, then a linear correction to the target and the limiter; the video is copied."""
     m = _loudnorm_stats(src, target)
+    if not math.isfinite(float(m["input_i"])):
+        raise EVError(f"{src.name} has no sound to set the loudness of: check that every scene's narration plays "
+                      "(the takes, the timeline) and render again")
     af = (f"loudnorm=I={target}:TP={TRUE_PEAK}:LRA=11:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
           f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true,"
           f"{LIMIT}")
@@ -142,8 +161,7 @@ def measure(mp4: Path) -> tuple[float, float]:
 def render(video: Video, kind: Kind, lang: str | None, name: str | None, replace: bool = False) -> Path:
     """rough: half size, CRF 28 (<name>.rough.mp4); final: full size, CRF 18 (<name>.mp4); audio: the loudness pass
     again on the last final's render. Every one ends with the loudness pass; files go to the results folder, the
-    unprocessed render to the work folder. final and audio refuse to overwrite the published film (no --as) unless
-    `replace`."""
+    unprocessed render to the work folder. final and audio refuse to overwrite a published film unless `replace`."""
     code, _tl = _timeline(video, lang)
     if kind not in ("rough", "final", "audio"):
         raise EVError(f"render what? rough, final or audio (not '{kind}')")
@@ -153,12 +171,12 @@ def render(video: Video, kind: Kind, lang: str | None, name: str | None, replace
         if not raw.is_file():
             raise EVError(f"no earlier render to redo the sound of: run `render {video.slug} final` first")
     if kind != "rough":
-        _refuse_published(video, out, code, name, replace, kind)
+        _refuse_published(video, out, code, replace, kind)
     if kind != "audio":
         raw.parent.mkdir(parents=True, exist_ok=True)
         part = raw.with_suffix(".part.mp4")  # renamed to raw only when the render succeeded
         try:
-            with _engine(video, code) as (rt, _entry, env):
+            with engine_session(video, code) as (rt, _entry, env):
                 cmd = [*engine.tool(rt, "tsx"), "tools/render.mts", "--out", str(part),
                        "--crf", "28" if kind == "rough" else "18", "--scale", "0.5" if kind == "rough" else "1"]
                 if engine.run_node(cmd, rt, env):
@@ -199,7 +217,13 @@ def voice_gaps(tl: dict) -> list[tuple[float, float]]:
     fps = tl["fps"]
     spans = sorted(((s["start"] + p["audioFrom"]) / fps, (s["start"] + max(p["end"], p["audioFrom"] + p["audioFrames"])) / fps)
                    for s in tl["scenes"] for p in s["paras"])
-    edges = [0.0] + [x for span in spans for x in span] + [tl["total"] / fps]
+    merged: list[list[float]] = []
+    for a, b in spans:  # spans can overlap (a held paragraph): merge them, so a gap is never under speech
+        if merged and a <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    edges = [0.0] + [x for span in merged for x in span] + [tl["total"] / fps]
     return [(a, b) for a, b in zip(edges[0::2], edges[1::2]) if b - a >= SWELL_MIN]
 
 
@@ -241,7 +265,7 @@ def music(video: Video, bed: Path, lang: str | None, name: str | None, replace: 
                       + (f" --lang {code}" if code != video.primary else "") + (f" --as {name}" if name else "")
                       + "` first")
     dst = music_path(video, code, name)
-    _refuse_published(video, dst, code, name, replace, f"music {bed}")
+    _refuse_published(video, dst, code, replace, "music")
     dur = _duration(src)
     start = _bed_start(bed)
     total = _duration(bed)

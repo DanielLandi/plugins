@@ -69,5 +69,8 @@ uv run "${CLAUDE_PLUGIN_ROOT}/scripts/explainer-videos.py" art <slug> <name>
 
 `commons get` (free) saves the file to `_source/images/`. `art` (paid) reads the prompt for `<name>` from
 `## Pictures`, adds the `style:` line, and saves `_source/generated/<name>.take-<k>.png` with the prompt beside it; a
-second call makes take `k + 1`. Scene code uses them as `img('images/…')` and `img('generated/<name>.take-1.png')`. Show the person the plan's table, the paid items with their prices and the total against the cap.
-Nothing paid is made before they approve it.
+second call makes take `k + 1`. Scene code uses them as `img('images/…')` and
+`img('generated/<name>.take-1.png')`.
+
+Show the person the plan's table, the paid items with their prices and the total against the cap. Nothing paid is
+made before they approve it.

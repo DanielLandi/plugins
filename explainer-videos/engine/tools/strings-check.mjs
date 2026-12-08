@@ -10,7 +10,7 @@
 //   - a string under a name that means text           label: 'mass', title="Rolling downhill", caption: ...
 //   - elsewhere, a string literal of two or more words
 //   - words in \text{...} inside a KaTeX formula
-//   - t({...}) or byLang({...}) missing one of the video's languages
+//   - t({...}) or byLang({...}) missing one of the video's languages; tr(...) in a video of three or more
 // Skipped: strings inside t, tr, same or byLang, cue phrases (cue, cueEnd, c, ce), file names, colours, fonts, CSS and
 // SVG values, and any line carrying the comment  // i18n-ok  (for a false alarm).
 import fs from 'node:fs';
@@ -23,7 +23,7 @@ const ts = require('typescript');
 const argv = process.argv.slice(2);
 const langsAt = argv.indexOf('--langs');
 const LANGS = langsAt >= 0 ? argv[langsAt + 1].split(',').filter(Boolean) : [];
-const ROOT = argv.find((a, i) => !a.startsWith('--') && i !== langsAt + 1);
+const ROOT = argv.find((a, i) => !a.startsWith('--') && (langsAt < 0 || i !== langsAt + 1));
 if (!ROOT || !fs.existsSync(ROOT)) {
   console.error(`usage: node tools/strings-check.mjs <video folder> --langs en,pt-BR (got ${ROOT})`);
   process.exit(2);
@@ -140,6 +140,11 @@ for (const file of filesOf(ROOT)) {
         const first = arg.properties.find((p) => ts.isPropertyAssignment(p) && (ts.isStringLiteral(p.initializer) || ts.isNoSubstitutionTemplateLiteral(p.initializer)));
         if (lacks.length) report(node, first ? first.initializer.text : node.getText(sf), `${nameOf(node.expression)}() has no ${lacks.join(', ')}`);
       }
+    }
+    if (ts.isCallExpression(node) && nameOf(node.expression) === 'tr' && LANGS.length > 2) {
+      const arg = node.arguments[0];
+      report(node, arg && (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) ? arg.text : node.getText(sf),
+        `tr() has two languages; this video has ${LANGS.length}: use t({...})`);
     }
     if (ts.isJsxText(node)) {
       if (LETTERS.test(node.text)) report(node, node.text, 'plain words in JSX');

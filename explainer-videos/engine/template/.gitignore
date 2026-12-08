@@ -2,3 +2,5 @@ node_modules/
 out/
 *.mp4
 .DS_Store
+spend.md.lock
+clips.json.lock

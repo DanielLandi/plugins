@@ -62,7 +62,7 @@ def make(video: Video, name: str, prompt: str, style: str | None, cap: float | N
         claimed.append(claim(folder / f"{name}.take-{k}.png"))
         return f"{name} take {k}"
     try:
-        row = ledger.open("Gemini image", pick, "1 image", prices.cost_of("gemini-image", 1))
+        row = ledger.begin("Gemini image", pick, "1 image", prices.cost_of("gemini-image", 1))
         try:
             data = gemini.interact(key, prices.GEMINI_IMAGE_MODEL, text,
                                    {"type": "image", "aspect_ratio": "16:9", "image_size": "1K"}, "image")

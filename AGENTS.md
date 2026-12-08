@@ -1,8 +1,8 @@
 # plugins
 
 Public Claude Code marketplace `daniellandi`. It holds `lesson-videos` (narrated study videos), `music-video`
-(theme → Suno song → code-rendered music video), `explainer-videos` (topic → narrated explainer video) and `batatais` (a Blender reconstruction workflow, also usable in
-Codex). Users install with
+(theme → Suno song → code-rendered music video), `explainer-videos` (topic → narrated explainer video) and
+`batatais` (a Blender reconstruction workflow, also usable in Codex). Users install with
 `/plugin marketplace add DanielLandi/plugins` then
 `/plugin install lesson-videos@daniellandi`.
 

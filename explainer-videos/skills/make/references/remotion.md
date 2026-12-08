@@ -58,9 +58,10 @@ replay or a part card. Run `timeline` again after changing a hold.
 - **Shell:** `Scene` (background and fades), `Svg`, `Txt`, `LowerThird` (a caption bar for a credit or a name),
   `Arrow`.
 - **Parts:** `Say` (text that fades in and out), `Chip` (a small label), `Stamp`, `Spoken` (the narration's words
-  lit as they are said; both take `font` for a typeface of their own, such as a typed page), `Photo` (an archive picture with a slow push-in and an optional caption), `Shot` (a
-  full-frame picture with zoom, focus, pan, dim and blur), `Title` (a part card), `Glow`, `Cut` (a transparent 3D
-  still), `Tex` and `Formula` (typeset maths with KaTeX), `Thumb`.
+  lit as they are said; both take `font` for a typeface of their own, such as a typed page), `Photo` (an archive
+  picture with a slow push-in and an optional caption), `Shot` (a full-frame picture with zoom, focus, pan, dim and
+  blur), `Title` (a part card), `Glow`, `Cut` (a transparent 3D still), `Tex` and `Formula` (typeset maths with
+  KaTeX), `Thumb`.
 - **Clips:** `Clip` plays a Blender clip with `fallback` drawn while the clip does not exist yet. When a scene
   outlasts its clip (after a slower retake, or in a longer language), use `rateToLast` to slow the clip so its last
   frame lands on a cue, or `hold` to keep its last frame, rather than leaving an empty frame.
@@ -91,4 +92,9 @@ uv run "${CLAUDE_PLUGIN_ROOT}/scripts/explainer-videos.py" stills <slug> <scene>
 
 `stills --cues` renders one still just after every phrase the scene is timed to, four to a sheet, into the work
 folder; `--every 30` adds one a second. Look at every sheet (`references/review.md`) instead of watching renders.
-`studio <slug>` opens Remotion Studio for the person if they want to scrub a scene.
+`studio <slug>` opens Remotion Studio for the person if they want to scrub a scene. Each command reads the
+video's files when it starts, so a picture or take added while Studio is open shows once Studio is started again.
+When something in `_source` is a link, the commands serve a copy of `_source` from the work folder; otherwise Studio
+serves `_source` itself, so nobody should drop or delete files through Studio's file panel. The engine keeps a build
+cache for each video folder in `node_modules/.cache/webpack` of its install folder (`doctor` prints the folder); it
+is never pruned, and deleting that folder is safe: the next build makes what it needs again.

@@ -47,13 +47,14 @@ def search(q: str) -> list[dict]:
     for p in pages:
         meta = ((p.get("imageinfo") or [{}])[0].get("extmetadata") or {})
         licence = _plain((meta.get("LicenseShortName") or {}).get("value", ""))
-        out.append({"title": p["title"], "licence": licence, "free": bool(licence) and is_free(licence)})
+        out.append({"title": p["title"], "licence": licence, "free": is_free(licence)})
     return out
 
 
 def is_free(licence: str) -> bool:
+    """Public domain or CC0, read from the start of the licence's short name ("Not public domain" is not)."""
     low = licence.lower().strip()
-    return low in {"pd", "cc0"} or "public domain" in low or low.startswith(("pd-", "pd ")) or low.startswith("cc0")
+    return low in {"pd", "cc0"} or low.startswith(("public domain", "pd-", "pd ", "cc0"))
 
 
 def get(video: Video, title: str) -> Path:
@@ -71,10 +72,13 @@ def get(video: Video, title: str) -> Path:
         raise EVError(f"{title}: licence '{licence or 'unknown'}' is not allowed (only {ALLOWED}); pick another file "
                       f"or make the picture with `art`")
     bare = page["title"].removeprefix("File:")
-    out = video.source / "images" / re.sub(r"[^A-Za-z0-9._-]+", "_", bare)
+    url = info.get("thumburl") or info["url"]
+    # The file is saved in the format it is downloaded in: a drawing's (SVG, TIFF, PDF) thumbnail is a PNG or JPEG.
+    suffix = Path(urllib.parse.urlparse(url).path).suffix.lower() or Path(bare).suffix
+    out = video.source / "images" / (re.sub(r"[^A-Za-z0-9._-]+", "_", Path(bare).stem) + suffix)
     if not out.exists():
         out.parent.mkdir(parents=True, exist_ok=True)
-        data = _fetch(info.get("thumburl") or info["url"])
+        data = _fetch(url)
         tmp = out.with_name(out.name + ".part")
         tmp.write_bytes(data)
         tmp.replace(out)

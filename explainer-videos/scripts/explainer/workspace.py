@@ -108,8 +108,9 @@ def _optional(base: Path, value) -> Path | None:
     return _absolute(base, value) if value else None
 
 
-def load_workspace() -> Workspace:
-    root = workspace_home()
+def load_workspace(root: Path | None = None) -> Workspace:
+    """The workspace in `root`, else in EXPLAINER_VIDEOS_HOME or the folder `init` saved."""
+    root = Path(root) if root is not None else workspace_home()
     cfg_file = root / CONFIG
     if not cfg_file.is_file():
         raise EVError(f"{root} has no {CONFIG}: run `init --path {root}` first")
@@ -130,8 +131,9 @@ def load_workspace() -> Workspace:
 
 
 def init_workspace(path: Path, results_dir: Path | None = None) -> Workspace:
-    """Create the project folder and its config.yaml (an existing config is kept), and remember the folder."""
-    root = Path(path).expanduser()
+    """Create the project folder and its config.yaml (an existing config is kept, results_dir included), and
+    remember the folder."""
+    root = Path(path).expanduser().resolve()
     cfg_file = root / CONFIG
     (root / "explainers").mkdir(parents=True, exist_ok=True)
     if not cfg_file.is_file():
@@ -145,16 +147,4 @@ def init_workspace(path: Path, results_dir: Path | None = None) -> Workspace:
         }
         cfg_file.write_text(yaml.safe_dump(config, sort_keys=False, allow_unicode=True), encoding="utf-8")
     remember_home(root)
-    return load_workspace_at(root)
-
-
-def load_workspace_at(root: Path) -> Workspace:
-    old = os.environ.get("EXPLAINER_VIDEOS_HOME")
-    os.environ["EXPLAINER_VIDEOS_HOME"] = str(root)
-    try:
-        return load_workspace()
-    finally:
-        if old is None:
-            del os.environ["EXPLAINER_VIDEOS_HOME"]
-        else:
-            os.environ["EXPLAINER_VIDEOS_HOME"] = old
+    return load_workspace(root)

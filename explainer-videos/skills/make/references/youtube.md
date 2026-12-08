@@ -8,7 +8,7 @@ publish or schedule anything.
 
 The video's `youtube.md` has three parts (the template explains each in comments):
 
-- `## Title options`: one per line, the recommended one first, each at most 100 characters. The title names the
+- `## Title options`: one `- ` line each, the recommended one first, each at most 100 characters. The title names the
   topic; a hook can follow it ("The Moon is leaving: what every tide costs it").
 - `## Description`: two or three sentences in the film's own voice, what it shows and why it is worth the time. Keep
   it under about 3,500 characters: the chapters and credits are added below it, and the whole must stay under 5,000.
@@ -71,10 +71,13 @@ Make three or four candidates the person can compare side by side, and recommend
   uv run "${CLAUDE_PLUGIN_ROOT}/scripts/explainer-videos.py" youtube <slug> thumbs --frame <seconds> --frame <seconds>
   ```
 
-- Each candidate is one element of `THUMBS` in `thumbs.tsx`, for example
-  `<Thumb key="tide" title="The Moon is leaving" kicker="what every tide costs it" image="images/thumb-frame-42.png" />`.
+- Each candidate is one element of `THUMBS` in `thumbs.tsx`, for example `<Thumb key="tide"
+  title="The Moon is leaving" kicker="what every tide costs it" image="images/thumb-frame-42.png" />`.
 - No brand, logo or real person's face. If the person turns a round down, ask what it should promise and make a
-  new round; keep the old files in a subfolder rather than deleting them.
+  new round: `thumbs` moves the language's thumbnails that are no longer in `thumbs.tsx` to `youtube/earlier-thumbs/`
+  (a later round replaces a file of the same name there), so the page lists only the current round.
+- Thumbnails are 16:9 (the engine renders them at the film's size); `thumbs` refuses any other shape rather than
+  stretch it.
 
 ## A second language
 

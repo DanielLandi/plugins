@@ -96,7 +96,6 @@ def test_two_language_still(ev_ws, engine_env, ev_mp3):
     assert int(stills[0].stem.split("-")[1]) >= azul["f"]  # the cue went through cues.pt-BR.json
 
 
-
 def test_same_slug_in_another_project_builds_its_own_scenes(ev_ws, engine_env, ev_mp3, tmp_path):
     # The engine reaches a video through .entries/<slug>/video; a video of the same name in another project folder
     # must not be drawn from the bundler's cache of the first one.

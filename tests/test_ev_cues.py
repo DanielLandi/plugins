@@ -152,7 +152,7 @@ def test_cuelib_needs_environment(monkeypatch):
         cuelib.Narration(1)
 
 
-def test_cli_cues_check(ev_ws, monkeypatch, capsys):
+def test_cli_cues_check(ev_ws, capsys):
     v = built(ev_ws)
     scene_code(v, 1, "cue(ID, 'nope');")
     from explainer import cli
@@ -187,3 +187,51 @@ def test_cli_cues_check_second_language(ev_ws, capsys):
     assert "MISSING scene 1" in capsys.readouterr().out
     (v.dir / "cues.pt-BR.json").write_text(json.dumps({"1": {"bb": "yy"}}), encoding="utf-8")
     assert cli.main(["cues", "check", "sky", "--lang", "pt-BR"]) == 0
+
+
+def test_the_summary_counts_the_phrases_to_look_at(ev_ws):
+    v = video(ev_ws, script_of(("Blue", ["aa bb cc dd ee ff"])), languages=("en", "pt-BR"))
+    put_take(v, 1, ["aa bb cc dd ee ff"])
+    (v.dir / "script.pt-BR.md").write_text(script_of(("Azul", ["gg hh ii jj kk ll"])), encoding="utf-8")
+    put_take(v, 1, ["gg hh ii jj kk ll"], lang="pt-BR")
+    timeline.build(v, None, duration=dur)
+    timeline.build(v, "pt-BR", duration=dur)
+    scene_code(v, 1, "cue(ID, 'aa'); cue(ID, 'bb');")
+    (v.dir / "cues.pt-BR.json").write_text(json.dumps({"1": {"aa": "ll", "bb": "hh"}}), encoding="utf-8")
+    out = cues.check(v, "pt-BR", all_=True)
+    assert out[0].startswith("== scene 1: 2 phrases, 0 missing, 1 to look at, 1 fine:")
+    assert sum(l.startswith("LOOK") for l in out) == 1
+
+
+def test_cues_check_reads_the_blender_scripts(ev_ws):
+    v = built(ev_ws)
+    scene_code(v, 1, "export const S01 = () => null;\n")
+    (v.dir / "blender").mkdir(exist_ok=True)
+    (v.dir / "blender" / "crane.py").write_text(
+        "from cuelib import Narration\nn = Narration(1)\nA = n.cue('bb cc')\nB = n.cue_end(\"never said\", 2)\n",
+        encoding="utf-8")
+    (v.dir / "blender" / "shapes.py").write_text("def drone(): return n.cue('not a scene file')\n", encoding="utf-8")
+    out = cues.check(v, None)
+    assert out == ['MISSING scene 1: "never said" (occurrence 2) in crane.py']
+    assert ("bb cc", 1) in cues.calls(v, 1)
+
+
+def test_cuelib_says_an_old_timeline_needs_rebuilding(ev_ws, monkeypatch):
+    v = built(ev_ws)
+    f = v.timeline_path(None)
+    data = json.loads(f.read_text(encoding="utf-8"))
+    del data["lang"]  # built before timelines named their language
+    f.write_text(json.dumps(data), encoding="utf-8")
+    cuelib = load_cuelib()
+    monkeypatch.setenv("EV_VIDEO", str(v.dir))
+    monkeypatch.setenv("EV_LANG", "en")
+    with pytest.raises(cuelib.CueError, match=r"timeline\.json names no language.*run `timeline` again"):
+        cuelib.Narration(1)
+
+
+@pytest.mark.parametrize("phrase", ["It’s the Café, “Aa” Bb!", "naïve  coöperation", "São Paulo — 2,318 km",
+                                    "rock'n'roll (live)", "ÅNGSTRÖM; Ærø", "x-ray/gamma 3.5"])
+def test_cuelib_and_the_checker_normalise_alike(phrase):
+    cuelib = load_cuelib()
+    assert cuelib._norm(phrase) == cues.norm(phrase)
+    assert [cuelib._word(w) for w in phrase.split()] == [cues._word(w) for w in phrase.split()]

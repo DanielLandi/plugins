@@ -29,7 +29,8 @@ def fake_el(monkeypatch, ev_mp3):
         sent = json.loads(body)["text"]
         al = {"characters": list(sent), "character_start_times_seconds": [i * .05 for i in range(len(sent))],
               "character_end_times_seconds": [i * .05 + .05 for i in range(len(sent))]}
-        return 200, json.dumps({"audio_base64": base64.b64encode(ev_mp3(state["seconds"])).decode(),
+        state["audio"] = ev_mp3(state["seconds"])
+        return 200, json.dumps({"audio_base64": base64.b64encode(state["audio"]).decode(),
                                 "alignment": al}).encode()
 
     http.set_transport(transport)
@@ -64,11 +65,11 @@ def test_extract_writes_paragraphs(ev_ws):
 
 
 def test_record_writes_take_and_json(ev_ws, fake_el):
-    calls, _ = fake_el
+    calls, state = fake_el
     v = make(ev_ws)
     mp3 = narration.record(v, 1, None, voice=None, speed=None, respell=False, cap=None)
     assert mp3 == v.source / "narration" / "scene-01.take-1.mp3"
-    assert mp3.read_bytes()[:3] in (b"ID3", b"\xff\xfb", b"\xff\xf3") or mp3.stat().st_size > 100
+    assert mp3.read_bytes() == state["audio"] and len(state["audio"]) > 100  # the audio as the service sent it
     meta = json.loads(mp3.with_suffix(".json").read_text(encoding="utf-8"))
     assert meta["text"] == meta["sent"] == "one two three"
     assert "".join(meta["characters"]) == "one two three" and len(meta["starts"]) == len(meta["ends"]) == 13
@@ -299,7 +300,7 @@ def test_whisper_failure_names_optional_dependency(ev_ws, monkeypatch, tmp_path)
     assert calls[0][:2] == ["uv", "run"] and calls[0][2].endswith("whisper_run.py")
 
 
-def test_cli_extract_and_check(ev_ws, run_ev, monkeypatch):
+def test_cli_extract_and_check(ev_ws, run_ev):
     v = make(ev_ws)
     env = {**__import__("os").environ, "EXPLAINER_VIDEOS_HOME": str(ev_ws.root)}
     r = run_ev("narration", "extract", "sky", env=env)
@@ -336,3 +337,52 @@ def test_two_parallel_takes_of_a_scene_get_different_numbers(ev_ws, fake_el):
     assert sorted(p.name for p in got) == ["scene-01.take-1.mp3", "scene-01.take-2.mp3"]
     assert [p.name for p in narration.takes_of(v, 1, None)] == ["scene-01.take-1.mp3", "scene-01.take-2.mp3"]
     assert not list(v.takes_dir(None).glob("*.part"))
+
+
+def test_whisper_has_a_time_limit(monkeypatch, tmp_path):
+    import subprocess
+    monkeypatch.setattr(tr.platform, "machine", lambda: "arm64")
+    monkeypatch.setattr(tr.sys, "platform", "darwin")
+    seen = {}
+
+    def run(cmd, **kw):
+        seen.update(kw)
+        raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+    with pytest.raises(EVError, match="whisper did not finish within"):
+        tr.whisper_text(tmp_path / "a.mp3", "m", "en", run=run)
+    assert seen["timeout"] > 0
+
+
+def test_sample_needs_voice_ids(ev_ws, fake_el):
+    calls, _ = fake_el
+    v = make(ev_ws)
+    with pytest.raises(EVError, match="--voice-ids"):
+        narration.sample(v, [], "A short line.", None)
+    assert calls == [] and not (v.dir / "spend.md").read_text(encoding="utf-8").count("| 2")
+
+
+@pytest.mark.parametrize("voice", ["voice-1", ["voice-1"], 7])
+def test_a_voice_that_is_not_a_mapping_is_refused_clearly(ev_ws, fake_el, voice):
+    v = make(ev_ws)
+    v.cfg["voice"] = voice
+    with pytest.raises(EVError, match=r"video\.yaml.*voice.*id:"):
+        narration.record(v, 1, None, cap=None)
+
+
+def test_check_names_a_pinned_take_that_is_gone(ev_ws, fake_el):
+    v = make(ev_ws)
+    narration.record(v, 1, None, cap=None)
+    narration.record(v, 2, None, cap=None)
+    v.cfg["takes"] = {"en": {1: 4}}
+    problems = narration.check(v, None)
+    assert any("scene 1" in p and "take 4" in p and "pinned" in p for p in problems)
+    assert not any("no take yet" in p for p in problems)
+
+
+@pytest.mark.parametrize("name", ["../../evil", "a/b\\c", "Ana: <x>|?*", "..", "  "])
+def test_a_hostile_voice_name_stays_in_the_samples_folder(ev_ws, fake_el, monkeypatch, name):
+    v = make(ev_ws)
+    monkeypatch.setattr(narration, "voices", lambda: [("v1", name, {})])
+    (_vid, _name, path), = narration.sample(v, ["v1"], "A short line.", None)
+    assert path.parent == v.source / "narration" / "samples" and path.is_file()
+    assert set(path.stem) <= set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.")

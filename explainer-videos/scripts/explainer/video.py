@@ -26,8 +26,22 @@ class Video:
     cfg: dict
 
     @property
+    def languages(self) -> list[str]:
+        """video.yaml's `languages:` (the first is the primary language); ["en"] when unset."""
+        return [str(x) for x in (self.cfg.get("languages") or ["en"])]
+
+    @property
     def primary(self) -> str:
-        return (self.cfg.get("languages") or ["en"])[0]
+        return self.languages[0]
+
+    @property
+    def voice(self) -> dict:
+        """video.yaml's `voice:` block (id, name, speed...); empty when unset."""
+        v = self.cfg.get("voice") or {}
+        if not isinstance(v, dict):
+            raise EVError(f"{self.dir / 'video.yaml'}: `voice:` must be a block of settings, like "
+                          "`voice: {id: <the voice's id>, name: <its name>, speed: 1.0}`")
+        return v
 
     def lang_suffix(self, code: str | None) -> str:
         return "" if not code or code == self.primary else f".{code}"
@@ -37,6 +51,10 @@ class Video:
 
     def timeline_path(self, lang: str | None = None) -> Path:
         return self.dir / f"timeline{self.lang_suffix(lang)}.json"
+
+    def cues_path(self, lang: str | None = None) -> Path:
+        """The phrase table of a second language's cues (cues.<code>.json)."""
+        return self.dir / f"cues{self.lang_suffix(lang)}.json"
 
     def takes_dir(self, lang: str | None = None) -> Path:
         suffix = self.lang_suffix(lang)  # the primary language's takes sit directly in narration/
@@ -75,18 +93,17 @@ def new_video(ws: Workspace, slug: str, title: str) -> Video:
     if ws.house_style is not None and not ws.house_style.is_file():
         raise EVError(f"house_style {ws.house_style} is not a file")
     one_line = " ".join(title.split())
+    if not one_line:
+        raise EVError("the video needs a title: new <name> --title \"What the video answers\"")
     made_results = not results.exists()
     try:
         shutil.copytree(TEMPLATE, d)
-        cfg_file = d / "video.yaml"
-        cfg = yaml.safe_load(cfg_file.read_text(encoding="utf-8"))
-        cfg.update(slug=slug, title=one_line, plugin_version=__version__)
-        cfg_file.write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
         for f in d.rglob("*"):
-            if f.is_file() and f.suffix in {".md", ".ts", ".tsx"}:
+            if f.is_file() and f.suffix in {".md", ".ts", ".tsx", ".yaml"}:
                 text = f.read_text(encoding="utf-8")
-                # Code files get the title as a string literal; text files get it as written.
-                new = text.replace('"__TITLE__"', json.dumps(one_line)) if f.suffix != ".md" else text
+                # Code and YAML files get the title as a double-quoted string (a JSON string is valid in both); text
+                # files get it as written. video.yaml is filled as text so its comments stay.
+                new = text.replace('"__TITLE__"', json.dumps(one_line, ensure_ascii=False)) if f.suffix != ".md" else text
                 new = new.replace("__SLUG__", slug).replace("__TITLE__", one_line).replace("__VERSION__", __version__)
                 if new != text:
                     f.write_text(new, encoding="utf-8")

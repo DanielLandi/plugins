@@ -5,6 +5,7 @@ an offline page that lists them with Copy buttons.
     description[.<lang>].txt       what to paste: the text, chapters and credits (YouTube's rules are checked first)
     pinned[.<lang>].txt            the comment to pin: every source in full, then the notes on simplifications
     thumb-<key>[.<lang>].jpg       1280x720 under 2 MB, with previews thumb-<key>[.<lang>].320.jpg and .168.jpg
+    earlier-thumbs/                the language's thumbnails no longer in thumbs.tsx, moved aside by `thumbs`
     index.html                     the page
 
 The text comes from the video's youtube.md (`## Title options`, `## Description`, `## Notes on simplifications`; a
@@ -14,11 +15,10 @@ import html
 import json
 import os
 import re
-import tempfile
 from pathlib import Path
 
 from . import engine, finish
-from .build import _engine
+from .build import engine_session
 from .errors import EVError
 from .scriptdoc import parse_sources
 from .style import Style, load_style
@@ -31,6 +31,7 @@ TITLE_LIMIT = 100
 MIN_CHAPTERS, MIN_CHAPTER_SECONDS = 3, 10
 THUMB_BYTES = 2_000_000
 PREVIEWS = (320, 168)  # widths of the previews: a feed card and the side list
+EARLIER = "earlier-thumbs"  # where `thumbs` moves the thumbnails no longer in thumbs.tsx
 LABELS = {
     "en": {"chapters": "CHAPTERS", "credits": "CREDITS", "sources": "SOURCES", "notes": "NOTES ON SIMPLIFICATIONS"},
     "pt": {"chapters": "CAPÍTULOS", "credits": "CRÉDITOS", "sources": "FONTES", "notes": "NOTAS SOBRE SIMPLIFICAÇÕES"},
@@ -51,11 +52,16 @@ def _name(video: Video, stem: str, lang: str | None, ext: str) -> str:
 
 
 def _write(path: Path, text: str) -> Path:
+    """Write through a temporary file and an atomic replace, in the usual file mode (not mkstemp's 0600)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
-    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
-    os.replace(tmp, path)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
     return path
 
 
@@ -145,13 +151,14 @@ def write_captions(video: Video, lang: str | None) -> list[Path]:
 
 # ---- youtube.md -----------------------------------------------------------------------------------------------------
 
-LANG_HEADING = re.compile(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*")
+LANG_HEADING = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*")  # a language code starts in lower case (not ## FAQ)
 
 
-def parse_youtube_md(text: str, lang: str, primary: str) -> dict[str, str]:
+def parse_youtube_md(text: str, lang: str, primary: str, languages=None) -> dict[str, str]:
     """The sections for one language, keyed by lower-case heading ('title options', 'description', 'notes on
     simplifications'). HTML comments are dropped. The primary language's sections are the top-level `##` ones (a
-    `## <primary>` section overrides them); any other language's are the `###` ones under `## <lang>`."""
+    `## <primary>` section overrides them); any other language's are the `###` ones under `## <lang>`. With
+    `languages` (the video's), only those codes start a language section; any other `##` heading is a section."""
     text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
     top: dict[str, list[str]] = {}
     per_lang: dict[str, dict[str, list[str]]] = {}
@@ -160,7 +167,7 @@ def parse_youtube_md(text: str, lang: str, primary: str) -> dict[str, str]:
         m = re.match(r"(#{2,3})\s+(.+?)\s*$", line)
         if m and m.group(1) == "##":
             name = m.group(2)
-            if LANG_HEADING.fullmatch(name):
+            if name in languages if languages is not None else LANG_HEADING.fullmatch(name):
                 scope, key = name, None
             else:
                 scope, key = None, name.lower()
@@ -185,11 +192,13 @@ def _sections(video: Video, lang: str) -> dict[str, str]:
     raw = f.read_text(encoding="utf-8")
     if left := [p for p in PLACEHOLDERS if p in raw]:
         raise EVError(f'youtube.md still has the template\'s placeholder text ("{left[0][:40]}..."): write the real text first')
-    sections = parse_youtube_md(raw, lang, video.primary)
+    sections = parse_youtube_md(raw, lang, video.primary, video.languages)
     where = "" if lang == video.primary else f" under `## {lang}` as `###`"
     for need in ("title options", "description"):
         if not sections.get(need):
             raise EVError(f"youtube.md has no `## {need.title()}`{where} (or it is empty)")
+    if not _bullets(sections["title options"]):
+        raise EVError(f"youtube.md's `## Title options`{where} has no `- ` line: write each title as `- <title>`")
     return sections
 
 
@@ -279,6 +288,11 @@ def check_limits(desc: str, chapters: list[tuple[int, str]], total: float, title
         raise EVError("the YouTube text breaks YouTube's rules:\n- " + "\n- ".join(problems))
 
 
+def _ended(text: str) -> str:
+    """The text with a full stop, unless it already ends a sentence ("Why?" stays "Why?")."""
+    return text if re.search(r"[.?!…]$", text) else f"{text}."
+
+
 def description(video: Video, lang: str | None) -> tuple[str, str]:
     """(description text, pinned comment text). The sources and the notes go to the pinned comment, where they fit."""
     code, tl = _timeline(video, lang)
@@ -294,7 +308,7 @@ def description(video: Video, lang: str | None) -> tuple[str, str]:
     pinned_parts = []
     if sources:
         pinned_parts.append(label["sources"] + "\n" + "\n".join(
-            f"[{s.id}] {s.citation}. {s.url}".rstrip() if s.url else f"[{s.id}] {s.citation}." for s in sources.values()))
+            f"[{s.id}] {_ended(s.citation)} {s.url}" if s.url else f"[{s.id}] {_ended(s.citation)}" for s in sources.values()))
     if notes := _bullets(sections.get("notes on simplifications", "")):
         pinned_parts.append(label["notes"] + "\n" + "\n".join(f"- {n}" for n in notes))
     pinned = "\n\n".join(pinned_parts) + "\n" if pinned_parts else ""
@@ -306,7 +320,13 @@ def write_description(video: Video, lang: str | None) -> list[Path]:
     code = language(video, lang)
     desc, pinned = description(video, code)  # checked first: nothing is written when a rule is broken
     out = folder(video)
-    return [_write(out / _name(video, "description", code, ".txt"), desc), _write(out / _name(video, "pinned", code, ".txt"), pinned)]
+    made = [_write(out / _name(video, "description", code, ".txt"), desc)]
+    pin = out / _name(video, "pinned", code, ".txt")
+    if pinned:
+        made.append(_write(pin, pinned))
+    else:
+        pin.unlink(missing_ok=True)  # no sources and no notes: nothing to pin, and an old comment would mislead
+    return made
 
 
 # ---- thumbnails -----------------------------------------------------------------------------------------------------
@@ -314,6 +334,9 @@ def write_description(video: Video, lang: str | None) -> list[Path]:
 def finish_thumb(video: Video, png: Path, key: str, lang: str | None) -> list[Path]:
     """A rendered PNG to thumb-<key>[.<lang>].jpg at 1280x720 (under 2 MB) and its previews 320 and 168 px wide."""
     code = language(video, lang)
+    w, h = _size(png)
+    if abs(w * 9 - h * 16) > max(w, h) * 9 // 100:  # within 1 %: a thumbnail is never stretched to fit
+        raise EVError(f"{png.name} is {w}x{h}, not 16:9: YouTube shows thumbnails at 1280x720, so make it 16:9")
     out = folder(video)
     out.mkdir(parents=True, exist_ok=True)
     jpg = out / _name(video, f"thumb-{key}", code, ".jpg")
@@ -324,6 +347,7 @@ def finish_thumb(video: Video, png: Path, key: str, lang: str | None) -> list[Pa
         if jpg.stat().st_size < THUMB_BYTES:
             break
     else:
+        jpg.unlink(missing_ok=True)
         raise EVError(f"{jpg.name} is still over 2 MB at the lowest quality: simplify the picture")
     files = [jpg]
     for w in PREVIEWS:
@@ -332,6 +356,25 @@ def finish_thumb(video: Video, png: Path, key: str, lang: str | None) -> list[Pa
                      "-frames:v", "1", str(small)], "the thumbnail preview")
         files.append(small)
     return files
+
+
+def _size(png: Path) -> tuple[int, int]:
+    r = finish._run([finish._ffmpeg("ffprobe"), "-v", "error", "-select_streams", "v:0", "-show_entries",
+                     "stream=width,height", "-of", "json", str(png)], f"reading {png.name}")
+    try:
+        stream = json.loads(r.stdout)["streams"][0]
+        return int(stream["width"]), int(stream["height"])
+    except (ValueError, KeyError, IndexError, TypeError):
+        raise EVError(f"{png.name} is not a picture ffprobe can read") from None
+
+
+def _old_thumbs(video: Video, code: str) -> list[Path]:
+    """This language's thumbnails and previews in the package (thumb-<key>[.<lang>][.320|.168].jpg); a key is
+    letters, digits and dashes, as Remotion composition ids are."""
+    pattern = re.compile(r"thumb-[A-Za-z0-9-]+" + re.escape(video.lang_suffix(code))
+                         + r"(?:\.(?:" + "|".join(str(w) for w in PREVIEWS) + r"))?\.jpg")
+    out = folder(video)
+    return [f for f in out.iterdir() if pattern.fullmatch(f.name)] if out.is_dir() else []
 
 
 def film_frames(video: Video, lang: str | None, seconds: list[float]) -> list[str]:
@@ -359,14 +402,21 @@ def thumbs(video: Video, lang: str | None, frames: list[float] = ()) -> list[Pat
         film_frames(video, code, list(frames))
     work = video.work / "thumbs" / code
     files: list[Path] = []
-    with _engine(video, code) as (rt, _entry, env):
+    with engine_session(video, code) as (rt, _entry, env):
         cmd = [*engine.tool(rt, "tsx"), "tools/thumbs.mts", "--out", str(work)]
         if engine.run_node(cmd, rt, env):
             raise EVError("the thumbnails failed to render (the reason is above)")
+    old = _old_thumbs(video, code)
     for png in sorted(work.glob("*.png")):
         files += finish_thumb(video, png, png.stem, code)
     if not files:
         raise EVError("no thumbnails were rendered: add elements to THUMBS in thumbs.tsx")
+    stale = sorted(set(old) - set(files))  # taken out of thumbs.tsx (or renamed): out of the package, kept aside
+    if stale:
+        aside = folder(video) / EARLIER
+        aside.mkdir(exist_ok=True)
+        for f in stale:
+            os.replace(f, aside / f.name)
     return files
 
 
@@ -401,7 +451,7 @@ def page(video: Video) -> Path:
         return (f'<h2>{esc(heading)}</h2>{f"<p>{esc(sub)}</p>" if sub else ""}<p><button type="button" '
                 f'onclick="copyText(\'t{n}\',this)">Copy</button></p><pre id="t{n}">{esc(text)}</pre>')
 
-    for code in video.cfg.get("languages") or ["en"]:
+    for code in video.languages:
         try:
             options = titles(video, code)
         except EVError:

@@ -39,6 +39,6 @@ Start from the template `new` wrote and add what it lacks:
 
 If they tell you to carry on without them, take the default for each open question, list each one under
 **Decided without you** in `report.md` with what it would cost to change later ("the length: about 8 minutes;
-changing it later means rewording and re-recording the scenes touched"), and still spend nothing they have not approved. Decide
-anything for them, never the voice: it is always the person's pick from samples, and no full recording waits on a
-guess.
+changing it later means rewording and re-recording the scenes touched"), and still spend nothing they have not
+approved. You may settle every other open question for them, but never the voice: it is always the person's pick
+from samples, and no full recording waits on a guess.

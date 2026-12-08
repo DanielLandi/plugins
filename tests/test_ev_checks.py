@@ -1,3 +1,6 @@
+import os
+
+import pytest
 import yaml
 
 from explainer.checks import names_check, numbers_check, script_check, sources_check
@@ -106,7 +109,7 @@ def test_numbers_check_flags_unsourced_number(ev_ws):
 def test_cli_checks_exit_one_with_a_line_per_problem(ev_ws, run_ev):
     home = ev_ws.root
     make(ev_ws, scenes("a", "b"))
-    env = {**__import__("os").environ, "EXPLAINER_VIDEOS_HOME": str(home)}
+    env = {**os.environ, "EXPLAINER_VIDEOS_HOME": str(home)}
     r = run_ev("script", "check", "sky", env=env)
     assert r.returncode == 1 and "at least 3 scenes" in r.stdout
     r = run_ev("sources", "check", "sky", env=env)
@@ -256,3 +259,69 @@ def test_cli_checks_say_ok_when_clean(ev_ws, capsys):
         assert cli.main([cmd, "check", "sky"]) == 0
         out = capsys.readouterr().out.splitlines()
         assert len(out) == 1 and out[0].startswith("ok"), (cmd, out)
+
+
+def test_a_prose_number_beside_a_function_call_in_one_literal_is_still_checked(ev_ws):
+    v = make(ev_ws, scenes("a", "b", "c") + TABLE + "| 1 | x | [S1] |\n")
+    (v.dir / "scenes" / "S01.tsx").write_text(
+        "const t = 'About 4,200 lamps, colour rgb(10, 20, 30)';\n"
+        "const u = 'translate(10px, 20px) scale(2)';\n", encoding="utf-8")
+    problems = numbers_check(v)
+    assert any("4,200" in p for p in problems)
+    assert not any(n in p for p in problems for n in ("'10'", "the number 10 ", "the number 20 ", "the number 2 "))
+
+
+def test_hex_colours_are_exempt_but_a_hash_number_in_text_is_not_a_colour(ev_ws):
+    v = make(ev_ws, scenes("a", "b", "c") + TABLE + "| 1 | x | [S1] |\n")
+    (v.dir / "scenes" / "S01.tsx").write_text(
+        "const a = ['#fff', '#b45309', '#12345678'];\nconst t = 'Seat 4242 is free';\n", encoding="utf-8")
+    problems = numbers_check(v)
+    assert problems == ["scenes/S01.tsx:2: the number 4242 is not in the on-screen table"]
+
+
+def test_a_drawing_attribute_holding_text_is_still_checked(ev_ws):
+    # y: '...' is a drawing value only when it looks like one; an object key named y holding words is text.
+    v = make(ev_ws, scenes("a", "b", "c") + TABLE + "| 1 | x | [S1] |\n")
+    (v.dir / "scenes" / "S01.tsx").write_text(
+        "const rows = [{y: '3,406 people'}, {x: '42%', d: 'M10 20', width: '100%', values: '0;1;0'}];\n"
+        "const p = <path d=\"M1,999\" transform=\"rotate(45deg)\" />;\n", encoding="utf-8")
+    assert numbers_check(v) == ["scenes/S01.tsx:1: the number 3,406 is not in the on-screen table"]
+
+
+def test_short_strings_that_start_like_a_path_are_text(ev_ws):
+    v = make(ev_ws, scenes("a", "b", "c") + TABLE + "| 1 | x | [S1] |\n")
+    (v.dir / "scenes" / "S01.tsx").write_text("const t = 'M1,999';\nconst p = 'M10,20 L30,40';\n", encoding="utf-8")
+    problems = numbers_check(v)  # 'M1,999' is a label (its figure is checked), 'M10,20 L30,40' a path
+    assert len(problems) == 1 and problems[0].startswith("scenes/S01.tsx:1: the number ")
+
+
+def test_names_check_without_style_md_says_so(ev_ws):
+    v = make(ev_ws, scenes("a", "b", "c"))
+    (v.dir / "style.md").unlink()
+    with pytest.raises(Exception, match="style.md"):
+        names_check(v)
+
+
+def test_a_narration_citation_counts_in_the_sources_check(ev_ws):
+    # [S2] cited only in the narration (no Show line) is used; [S9] only in the narration is flagged.
+    v = make(ev_ws, "# Sky\n\n## Scene 1. A\n> one [S2] and [S9]\n\n**Show:** x. Sources: [S1]\n")
+    assert sources_check(v) == ["S9 is cited in script.md but not in sources.md"]
+
+
+def test_cli_names_and_numbers(ev_ws, run_ev):
+    v = make(ev_ws, scenes("We delve into 1969.", "b", "c") + TABLE + "| 1 | x | [S1] |\n",
+             style="# Style\n\n## Banned words\n- delve\n")
+    env = {**os.environ, "EXPLAINER_VIDEOS_HOME": str(ev_ws.root)}
+    r = run_ev("names", "check", "sky", env=env)
+    assert r.returncode == 1 and "banned word 'delve'" in r.stdout
+    r = run_ev("numbers", "check", "sky", env=env)
+    assert r.returncode == 1 and "the number 1969 is not in the on-screen table" in r.stdout
+    (v.dir / "script.md").write_text(scenes("a", "b", "c") + TABLE + "| 1 | x | [S1] |\n", encoding="utf-8")
+    r = run_ev("numbers", "check", "sky", env=env)
+    assert r.returncode == 0 and r.stdout.startswith("ok:")
+
+
+def test_a_wikipedia_url_keeps_its_brackets():
+    from explainer.scriptdoc import URL
+    text = "- **[S1]** Foo. https://en.wikipedia.org/wiki/Mercury_(planet) — Read: all. (see https://x.org/a)"
+    assert URL.findall(text) == ["https://en.wikipedia.org/wiki/Mercury_(planet)", "https://x.org/a"]

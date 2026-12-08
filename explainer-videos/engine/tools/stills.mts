@@ -9,7 +9,7 @@
 // sNN-sheet-KK.png (a scene's earlier stills in the folder are replaced); each sheet's lines list its frames and the
 // phrase each one follows.
 import { bundle } from '@remotion/bundler';
-import { renderStill, selectComposition } from '@remotion/renderer';
+import { openBrowser, renderStill, selectComposition } from '@remotion/renderer';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -93,16 +93,18 @@ const envVariables = { EV_LANG: lang };
 // The public folder (_source: takes, clips, music) is linked into the bundle, not copied; the bundle is removed after.
 const serveUrl = await bundle({ entryPoint: path.join(entryDir, 'index.ts'), publicDir: env('EV_SOURCE'), webpackOverride, symlinkPublicDir: true });
 const files: string[] = [];
+const browser = await openBrowser('chrome'); // one browser for every frame, not one each
 try {
   const id = `Scene-${String(n).padStart(2, '0')}`;
-  const composition = await selectComposition({ serveUrl, id, envVariables });
+  const composition = await selectComposition({ serveUrl, id, envVariables, puppeteerInstance: browser });
   for (const frame of frames) {
     const output = path.join(out, `${tag}-${String(frame).padStart(4, '0')}.png`);
-    await renderStill({ serveUrl, composition, frame, output, envVariables });
+    await renderStill({ serveUrl, composition, frame, output, envVariables, puppeteerInstance: browser });
     files.push(output);
     if (flags.has('no-sheets')) console.log(output, (byFrame.get(frame) ?? []).join('; '));
   }
 } finally {
+  await browser.close({ silent: true });
   fs.rmSync(serveUrl, { recursive: true, force: true });
 }
 if (!flags.has('no-sheets')) {

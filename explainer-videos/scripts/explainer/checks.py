@@ -23,7 +23,7 @@ class Report:
 
 def _scripts(video: Video) -> list[tuple[str, Script]]:
     out = []
-    for lang in video.cfg.get("languages") or ["en"]:
+    for lang in video.languages:
         path = video.script_path(lang)
         if path.is_file() or lang == video.primary:
             out.append((path.name, parse_script(path)))
@@ -65,7 +65,7 @@ def script_check(video: Video, lang: str | None) -> Report:
     words = len(_narration(script).split())
     style_file = video.dir / "style.md"
     lo, hi = load_style(style_file).pace if style_file.is_file() else (140, 175)
-    wpm = (video.cfg.get("voice") or {}).get("wpm")
+    wpm = video.voice.get("wpm")
     rate = float(wpm) if isinstance(wpm, (int, float)) and wpm > 0 else (lo + hi) / 2
     report = Report(words, round(words / rate, 2), len(script.scenes))
     if len(script.scenes) < 3:
@@ -84,6 +84,13 @@ DRAWING_ATTRS = ("d", "points", "offset", "viewBox", "strokeDasharray", "strokeD
                  "gradientTransform", "transformOrigin", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry",
                  "width", "height", "strokeWidth", "fontSize", "opacity", "values", "keyTimes", "keySplines")
 _DRAWING_ATTR = re.compile(r"(?<![\w.])(?:" + "|".join(DRAWING_ATTRS) + r")(?:=\{?|\s*:)\s*$")  # d="..." or d: '...'
+
+
+def _drawing_value(text: str) -> bool:
+    """A drawing attribute's value that looks like one: path data, CSS functions, numbers with units, keyword-free
+    lists ('0;1;0'). Words with figures in them ('3,406 people') are on-screen text, whatever the key is called."""
+    rest = CSS_FN_ANY.sub(" ", text).strip()
+    return not rest or bool(SVG_PATH.fullmatch(rest)) or all(CSS_TOKEN.fullmatch(t) for t in re.split(r"[\s,;]+", rest) if t)
 
 
 def _template_text(text: str) -> str:
@@ -145,9 +152,9 @@ def string_literals(code: str) -> list[tuple[int, str]]:
         if kind != "string":
             continue
         head = code[code.rfind("\n", 0, a) + 1:a]
-        if re.search(r"\b(?:from|import|require\()\s*$", head) or _DRAWING_ATTR.search(head):
-            continue
         text = code[a + 1:b - 1]
+        if re.search(r"\b(?:from|import|require\()\s*$", head) or (_DRAWING_ATTR.search(head) and _drawing_value(text)):
+            continue
         out.append((line, _template_text(text) if code[a] == "`" else text))
     return out
 
@@ -242,9 +249,9 @@ def _texts(video: Video):
 
 def names_check(video: Video) -> list[str]:
     style_file = video.dir / "style.md"
-    style = load_style(style_file) if style_file.is_file() else None
-    if style is None:
-        return []
+    if not style_file.is_file():
+        raise EVError(f"no style.md in {video.dir}: the banned terms and words are listed there")
+    style = load_style(style_file)
     problems: list[str] = []
     for where, text in _texts(video):
         flat = " ".join(text.split())
@@ -271,8 +278,9 @@ SVG_COMMAND = re.compile(r"[MmLlHhVvCcSsQqTtAaZz]")
 
 
 def _is_path_data(text: str) -> bool:
-    """Only a whole string of path data ('M10,20 L30,40', 'M 1 2 L 3 4'), never text that starts like it ('M4 chip')."""
-    return bool(SVG_PATH.fullmatch(text)) and ("," in text or len(SVG_COMMAND.findall(text)) >= 2)
+    """Only a whole string of path data ('M10,20 L30,40', 'M 1 2 L 3 4', 'M0,0 10,10'), never text that starts like
+    it ('M4 chip', 'M1,999')."""
+    return bool(SVG_PATH.fullmatch(text)) and (len(SVG_COMMAND.findall(text)) >= 2 or len(re.findall(r"\d+(?:\.\d+)?", text)) >= 4)
 
 
 SVG_POINTS = re.compile(r"-?[\d.]+,-?[\d.]+(?:\s+-?[\d.]+,-?[\d.]+)+")  # 10,20 30,40 ...
@@ -280,10 +288,10 @@ OK_MARK = "// numbers-ok"  # on a code line: every literal on it is exempt from 
 
 
 def _is_css_value(text: str) -> bool:
-    """CSS/SVG-shaped: a function call, several numeric tokens, a number with a CSS unit, or 0%, 50%, 100%.
-    A bare figure ('2318', '42%', '5s') is on-screen text and is checked."""
+    """CSS/SVG-shaped: path data, several numeric tokens, a number with a CSS unit, or 0%, 50%, 100%. A bare figure
+    ('2318', '42%', '5s') is on-screen text and is checked. Function calls are taken out before (numbers_check)."""
     text = text.strip()
-    if CSS_FN_ANY.search(text) or _is_path_data(text) or SVG_POINTS.fullmatch(text):
+    if _is_path_data(text) or SVG_POINTS.fullmatch(text):
         return True
     tokens = text.split()
     if not tokens or not all(CSS_TOKEN.fullmatch(t) for t in tokens):
@@ -315,6 +323,7 @@ def numbers_check(video: Video) -> list[str]:
             problems += [f"{where}: the number {n} is not in the on-screen table"
                          for n in _numbers(text) if _norm(n) not in allowed]
     for where, text in _code_texts(video, skip_ok=True):  # the code is shared by every language
+        text = CSS_FN_ANY.sub(" ", text)  # rgb(...), translate(...): their figures only, not the rest of the literal
         problems += [f"{where}: the number {n} is not in the on-screen table"
                      for n in _numbers(text) if _norm(n) not in everything and not _is_css_value(text)]
     return list(dict.fromkeys(problems))

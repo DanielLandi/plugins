@@ -15,6 +15,7 @@ from .scriptdoc import parse_script
 from .video import Video
 
 WHISPER = Path(__file__).resolve().parents[1] / "whisper_run.py"
+WHISPER_TIMEOUT = 3600  # s: a long film with the model's first download stays well under it
 NEED = ("mlx-whisper (an optional dependency that runs only on a Mac with Apple Silicon) could not run, so the "
         "transcript check is skipped. Everything else works without it.")
 
@@ -30,8 +31,12 @@ def whisper_text(audio: Path, model: str, lang: str, run=subprocess.run) -> str:
     """Hear one file by running whisper_run.py (PEP 723, mlx-whisper) through uv."""
     if sys.platform != "darwin" or platform.machine() != "arm64":
         raise EVError(NEED)
-    r = run(["uv", "run", str(WHISPER), str(audio), "--model", model, "--language", lang.split("-")[0]],
-            capture_output=True, text=True, encoding="utf-8", errors="replace")
+    try:
+        r = run(["uv", "run", str(WHISPER), str(audio), "--model", model, "--language", lang.split("-")[0]],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=WHISPER_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise EVError(f"whisper did not finish within {WHISPER_TIMEOUT // 60} minutes on {audio.name}: "
+                      "try again, or check that the Mac is not busy") from None
     if r.returncode != 0:
         tail = " ".join((r.stderr or "").split())[-200:]
         raise EVError(f"{NEED} ({tail})" if tail else NEED)

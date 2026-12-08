@@ -164,3 +164,40 @@ def test_cli_timeline_in_accented_path(ev_ws, run_ev, monkeypatch):
     from explainer import cli
     assert cli.main(["timeline", "sky"]) == 0
     assert v.timeline_path(None).is_file()
+
+
+def test_align_words_keeps_the_script_words_when_several_are_respelled_as_more():
+    # "2,318 bolts" sent as five words, or two script words sent as three: the captions keep the written words.
+    sent = [("Dr", 0), ("Smith", 3), ("et", 9), ("al", 12)]
+    out = timeline.align_words(["Doctor", "Smith", "and", "colleagues"], sent[:2] + [("and", 9), ("co", 13), ("workers", 16)])
+    assert [w for w, _, _ in out] == ["Doctor", "Smith", "and", "colleagues"]
+    assert out[3][1] == ("co", 13) and out[3][2] == ("workers", 16)
+    out = timeline.align_words(["one", "two", "three"], [("a", 0), ("b", 2), ("c", 4), ("d", 6), ("e", 8)])
+    assert [w for w, _, _ in out] == ["one", "two", "three"]
+    assert out[0][1] == ("a", 0) and out[-1][2] == ("e", 8)
+    assert all(first[1] <= last[1] for _, first, last in out)
+    out = timeline.align_words(["x", "1 000", "y"], [("x", 0), ("thousand", 2), ("y", 11)])  # fewer sent words
+    assert [w for w, _, _ in out] == ["x", "1 000", "y"]
+
+
+def test_a_hold_after_a_paragraph_the_scene_does_not_have_is_refused(ev_ws):
+    v = video(ev_ws, script_of(("Blue", ["aa bb", "cc dd"])))
+    put_take(v, 1, ["aa bb", "cc dd"])
+    (v.dir / "holds").mkdir(exist_ok=True)
+    (v.dir / "holds" / "s01.json").write_text('{"after": {"3": 2.0}}', encoding="utf-8")
+    with pytest.raises(EVError, match=r"s01\.json.*paragraph 3.*2 paragraphs"):
+        timeline.build(v, None, duration=dur)
+
+
+def test_cli_timeline_prints_minutes_and_seconds(ev_ws, monkeypatch, capsys):
+    from explainer import cli
+    monkeypatch.setenv("EXPLAINER_VIDEOS_HOME", str(ev_ws.root))
+    v = video(ev_ws, script_of(("One", ["aa bb"]), ("Two", ["cc dd"])))
+    put_take(v, 1, ["aa bb"])
+    put_take(v, 2, ["cc dd"])
+    monkeypatch.setattr(timeline, "duration", lambda mp3: 95.0)
+    assert cli.main(["timeline", "sky"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith("scene  1: starts 0:00, lasts  96.4 s")
+    assert out[1].startswith("scene  2: starts 1:36, lasts")
+    assert out[2].startswith("total 5784 frames = 3:12.8 ->")
