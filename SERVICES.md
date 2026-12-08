@@ -18,6 +18,7 @@
 | Gemini API (`generativelanguage.googleapis.com`) | `explainer-videos/scripts/explainer/…` (music, generated images) | `GEMINI_API_KEY`, same file | the user |
 | Wikimedia Commons (`commons.wikimedia.org`) | `explainer-videos/scripts/explainer/…` (asset search and download) | none | free |
 | Poly Pizza (`poly.pizza`) | source of `music-video/studio/assets/models` (CC0), no runtime use | none | free |
+| Public geodata, anonymous HTTPS: Copernicus DEM GLO-30 and ESA WorldCover on AWS S3, Meta/WRI CHMv2 canopy heights (`dataforgood-fb-data.s3.amazonaws.com`), Element 84 Earth Search STAC + Sentinel-2 COGs, MapBiomas ImageServer (`ic.imagery1.arcgis.com`, only with `--brazil-2021`) | `terrain-3d/scripts/model_region.py` (`terrain-3d.py region`) | none | free |
 
 The repo itself holds no keys.
 

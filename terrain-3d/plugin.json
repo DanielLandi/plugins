@@ -1,0 +1,10 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "terrain-3d",
+  "version": "0.1.0",
+  "description": "Build a 3D terrain and vegetation study of a rural area from a coordinate (elevation, land cover, crops, canopy heights, dated imagery), and a portable bicycle simulation for the web pages that present it.",
+  "author": { "name": "Daniel Landi" },
+  "homepage": "https://github.com/DanielLandi/plugins/tree/main/terrain-3d",
+  "license": "MIT",
+  "keywords": ["terrain", "vegetation", "gis", "3d", "brazil", "mapbiomas", "copernicus", "three.js", "bicycle"]
+}

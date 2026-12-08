@@ -1,0 +1,14 @@
+{
+  "name": "bicycle-simulation",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./cycle-physics.js",
+    "./cyclist": "./cyclist.js",
+    "./thumbstick": "./thumbstick.js"
+  },
+  "scripts": {
+    "test": "node --test test_cycle_physics.mjs test_thumbstick.mjs",
+    "example": "node example.mjs"
+  }
+}

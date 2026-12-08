@@ -3,6 +3,7 @@ name = "daniellandi-plugins-dev"
 version = "0"
 requires-python = ">=3.11,<3.15"
 dependencies = [
+  "certifi",
   "edge-tts>=7.3.1",
   "jsonschema>=4.23",
   "mutagen>=1.47",
@@ -12,6 +13,7 @@ dependencies = [
   "pymupdf>=1.24",
   "pyyaml>=6.0",
   "python-pptx>=1.0",
+  "rasterio>=1.4",
   "scipy>=1.11",
   "static-ffmpeg>=3.0",
 ]
@@ -23,7 +25,7 @@ dev = ["pytest>=8", "pytest-timeout>=2.3"]
 package = false
 
 [tool.pytest.ini_options]
-pythonpath = ["lesson-videos/scripts", "music-video/scripts", "explainer-videos/scripts"]
+pythonpath = ["lesson-videos/scripts", "music-video/scripts", "explainer-videos/scripts", "terrain-3d/scripts"]
 testpaths = ["tests"]
 markers = ["studio: needs the installed video engine (music-video doctor)", "engine: needs the installed explainer-videos engine (explainer-videos doctor)"]
 addopts = "-m 'not studio and not engine'"

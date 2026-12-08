@@ -1,7 +1,8 @@
 # plugins
 
 Public Claude Code marketplace `daniellandi`. It holds `lesson-videos` (narrated study videos), `music-video`
-(theme → Suno song → code-rendered music video), `explainer-videos` (topic → narrated explainer video) and
+(theme → Suno song → code-rendered music video), `explainer-videos` (topic → narrated explainer video), `terrain-3d`
+(terrain and vegetation studies from a coordinate, plus a portable bicycle for the pages that present them) and
 `building-reconstruction` (a Blender reconstruction workflow for a building and its surroundings, also usable in
 Codex; `batatais` is its old name, kept as an alias). Users install with
 `/plugin marketplace add DanielLandi/plugins` then
@@ -116,3 +117,17 @@ checks them.
   into the plugin folder. Test overrides: `EV_SETTINGS`, `EV_INSTALL_DIR`, `EV_CACHE_DIR`.
 - **The engine's own gate** (needs the engine installed once): `uv run pytest -m engine -q`. The plain
   `uv run pytest -q` skips it.
+
+## terrain-3d
+
+- **Moved from the private Unity repo** (2026-12-07): only the general engine lives here (the study builder, the skill
+  and its field guide, the bicycle). Each place's coordinates, outlines, renders and page content stay in the project
+  that models it; Unity calls this plugin from `~/Projects/plugins/terrain-3d` or the installed copy.
+- **Version bump:** `terrain-3d/.claude-plugin/plugin.json`, `terrain-3d/plugin.json` (portable, for Codex), its
+  `.claude-plugin/marketplace.json` entry and `__version__` in `terrain-3d/scripts/terrain-3d.py` agree;
+  `tests/test_t3_packaging.py` checks them.
+- **Privacy:** `tests/test_t3_privacy.py` scans the plugin and its tests with the local, gitignored
+  `.private-terms-terrain.txt` (place, property, owner and file names and coordinates from the private projects),
+  plus home paths, emails, tokens and any latitude/longitude pair with three or more decimals (public examples use two).
+  A publish runs `T3_PUBLISH=1 uv run pytest -q tests/test_t3_privacy.py`, which fails without the denylist.
+- **Tests:** `uv run pytest -q tests/test_t3_*.py`; the bicycle tests need Node (skipped without it).

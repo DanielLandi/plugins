@@ -9,6 +9,8 @@ lesson-videos/**/build/
 
 # music-video denylist (local only, built by the private source repo)
 .private-terms.txt
+# terrain-3d denylist (local only, built from the private Unity projects)
+.private-terms-terrain.txt
 
 # Workspace baseline (repo hygiene, 2026-12-06)
 .env.local
