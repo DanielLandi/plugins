@@ -1,4 +1,4 @@
-"""building-reconstruction and its `batatais` alias are public: no home paths, emails, tokens or denylisted terms.
+"""building-reconstruction is public: no home paths, emails, tokens or denylisted terms.
 
 The named site in the worked example (a public church, its squares and streets) is public on purpose. The local,
 gitignored `.private-terms.txt` (see test_mv_privacy.py) adds the maintainer's private terms; without it only the
@@ -12,7 +12,7 @@ import pytest
 
 from conftest import REPO
 
-ROOTS = [REPO / "building-reconstruction", REPO / "batatais"]
+ROOTS = [REPO / "building-reconstruction"]
 TERMS_FILE = REPO / ".private-terms.txt"
 # The maintainer's public attribution in the manifests.
 ATTRIBUTION = {"plugin.json"}
@@ -40,7 +40,7 @@ def _terms():
     return [re.compile(rf"(?<![a-z]){re.escape(t)}(?![a-z])", re.I) for t in terms]
 
 
-def test_scan_covers_the_plugin_the_alias_and_these_tests():
+def test_scan_covers_the_plugin_and_these_tests():
     names = {f.name for f in _files()}
     assert {"SKILL.md", "install.sh", "README.md", "test_br_privacy.py", "test_br_install.py"} <= names
 

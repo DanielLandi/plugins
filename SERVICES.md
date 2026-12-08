@@ -22,9 +22,9 @@
 
 The repo itself holds no keys.
 
-`building-reconstruction` (and its alias `batatais`) is an instruction-only plugin with no runtime service or API
+`building-reconstruction` is an instruction-only plugin with no runtime service or API
 key. Its workflow recommends public OpenStreetMap/Overpass queries, photographic research (street-level imagery such
 as Google Street View, Mapillary or KartaView; Wikimedia Commons), public elevation models for sloped sites, and
 optional licensed textures from sources such as Poly Haven. The user's agent makes those requests during a
-reconstruction; installation only downloads the plugin from GitHub (the `install.sh` scripts fetch its files from
+reconstruction; installation only downloads the plugin from GitHub (its `install.sh` fetches the skill files from
 `raw.githubusercontent.com`) and does not contact those services.

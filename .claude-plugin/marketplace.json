@@ -18,14 +18,7 @@
       "name": "building-reconstruction",
       "source": "./building-reconstruction",
       "description": "Reconstruct a real building and its surroundings in Blender from maps and photographic evidence, using reproducible Python scripts.",
-      "version": "1.0.0",
-      "category": "productivity"
-    },
-    {
-      "name": "batatais",
-      "source": "./batatais",
-      "description": "Renamed to building-reconstruction. This alias keeps existing installs working and points them to the new plugin.",
-      "version": "2.0.0",
+      "version": "1.1.0",
       "category": "productivity"
     },
     {

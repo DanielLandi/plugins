@@ -1,17 +1,14 @@
-"""building-reconstruction: manifests, skills and docs, plus the `batatais` alias it replaced."""
+"""building-reconstruction: manifests, skills and docs. It replaced `batatais`, which is gone with no alias."""
 import json
 import re
 
 from conftest import REPO
 
 BR = REPO / "building-reconstruction"
-ALIAS = REPO / "batatais"
 SKILL = BR / "skills" / "reconstruct-building"
-ALIAS_SKILL = ALIAS / "skills" / "recreate-batatais-scene"
 EXAMPLE = SKILL / "references" / "example-batatais.md"
 
-BR_VERSION = "1.0.0"
-ALIAS_VERSION = "2.0.0"
+BR_VERSION = "1.1.0"
 
 
 def _json(path):
@@ -39,36 +36,16 @@ def test_versions_agree():
     assert entry["source"] == "./building-reconstruction"
 
 
-def test_alias_versions_agree_and_name_the_new_plugin():
-    entry = _entry("batatais")
-    for manifest in (ALIAS / ".claude-plugin/plugin.json", ALIAS / "plugin.json"):
-        m = _json(manifest)
-        assert m["name"] == "batatais"
-        assert m["version"] == entry["version"] == ALIAS_VERSION
-        assert m["description"] == entry["description"]
-        assert "building-reconstruction" in m["description"]
-    assert entry["source"] == "./batatais"
-
-
-def test_alias_holds_only_the_forwarding_pieces():
-    files = sorted(str(p.relative_to(ALIAS)) for p in ALIAS.rglob("*") if p.is_file())
-    assert files == [".claude-plugin/plugin.json", "README.md", "install.sh", "plugin.json",
-                     "skills/recreate-batatais-scene/SKILL.md"]
+def test_the_old_batatais_plugin_is_gone():
+    assert not (REPO / "batatais").exists()
+    names = [p["name"] for p in _json(REPO / ".claude-plugin/marketplace.json")["plugins"]]
+    assert "batatais" not in names
 
 
 def test_skill_frontmatter():
-    for skill in (SKILL, ALIAS_SKILL):
-        fm = _frontmatter(skill / "SKILL.md")
-        assert fm["name"] == skill.name
-        assert 40 < len(fm["description"]) <= 1024
-
-
-def test_alias_skill_forwards_to_the_new_skill():
-    text = (ALIAS_SKILL / "SKILL.md").read_text(encoding="utf-8")
-    assert "reconstruct-building" in text and "example-batatais.md" in text
-    assert "/plugin install building-reconstruction@daniellandi" in text
-    assert "codex plugin add building-reconstruction@daniellandi" in text
-    assert len(text.splitlines()) < 60, "the alias is a pointer, not a second copy of the recipe"
+    fm = _frontmatter(SKILL / "SKILL.md")
+    assert fm["name"] == SKILL.name
+    assert 40 < len(fm["description"]) <= 1024
 
 
 def test_every_reference_is_linked_and_exists():
@@ -91,21 +68,22 @@ def test_method_is_building_agnostic():
 
 def test_installer_lists_every_skill_file():
     script = (BR / "install.sh").read_text(encoding="utf-8")
-    listed = set(re.search(r"SKILL_FILES=\(([^)]*)\)", script).group(1).split())
+    listed = set(re.search(r'SKILL_FILES="([^"]*)"', script).group(1).split())
     present = {str(p.relative_to(SKILL)) for p in SKILL.rglob("*") if p.is_file()}
     assert listed == present
 
 
-def test_old_urls_still_resolve_to_files():
-    # HAIK's old links redirect to these two paths on main; they must keep existing.
-    assert (ALIAS / "install.sh").is_file() and (ALIAS_SKILL / "SKILL.md").is_file()
-
-
-def test_repo_docs_name_the_plugin_and_the_alias():
+def test_repo_docs_name_the_plugin_and_no_alias():
     readme = (REPO / "README.md").read_text(encoding="utf-8")
     assert "[`building-reconstruction`](./building-reconstruction)" in readme
     assert "/plugin install building-reconstruction@daniellandi" in readme
-    assert "renamed" in next(l for l in readme.splitlines() if l.startswith("| [`batatais`]"))
+    assert "./batatais" not in readme
     agents = (REPO / "AGENTS.md").read_text(encoding="utf-8")
     assert "## building-reconstruction ownership" in agents and "## Batatais ownership" not in agents
-    assert "building-reconstruction" in (REPO / "SERVICES.md").read_text(encoding="utf-8")
+    assert "batatais/" not in agents.replace("example-batatais.md", "")
+    assert "kept as an alias" not in agents and "alias only" not in agents
+    assert "renamed from Batatais" in agents
+    services = (REPO / "SERVICES.md").read_text(encoding="utf-8")
+    assert "building-reconstruction" in services and "batatais" not in services
+    br_readme = (BR / "README.md").read_text(encoding="utf-8")
+    assert "../batatais" not in br_readme and "--batatais-alias" not in br_readme

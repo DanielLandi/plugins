@@ -1,25 +1,24 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # Install the "reconstruct-building" skill into agent CLIs that read skills from a folder
 # (Claude Code, Codex, Gemini/Antigravity), for agents without plugin support.
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/DanielLandi/plugins/main/building-reconstruction/install.sh | bash
-#   ... | bash -s -- --project          # into ./.claude/skills and ./skills of the current folder
-#   ... | bash -s -- --claude | --gemini | --codex | --all
-#   ... | bash -s -- --batatais-alias   # also install the old recreate-batatais-scene name as a pointer
+#   curl -fsSL https://raw.githubusercontent.com/DanielLandi/plugins/main/building-reconstruction/install.sh | sh
+#   ... | sh -s -- --project          # into ./.claude/skills and ./skills of the current folder
+#   ... | sh -s -- --claude | --gemini | --codex | --all
 #
-# A folder that already holds the old recreate-batatais-scene skill gets the pointer in its place,
-# so an outdated copy of the old recipe does not linger beside the new skill.
+# Plain POSIX sh, so it also runs when piped to sh (dash on Linux).
+# A folder that still holds the old recreate-batatais-scene skill (this plugin's former name) has it
+# removed, so an outdated copy of the old recipe does not linger beside the new skill.
 # BUILDING_RECONSTRUCTION_BASE_URL overrides where files are fetched from (tests use a file:// URL).
 
-set -euo pipefail
+set -eu
 
 BASE_URL="${BUILDING_RECONSTRUCTION_BASE_URL:-https://raw.githubusercontent.com/DanielLandi/plugins/main}"
 SKILL_NAME="reconstruct-building"
 SKILL_URL="$BASE_URL/building-reconstruction/skills/$SKILL_NAME"
-SKILL_FILES=(SKILL.md references/evidence.md references/modelling.md references/example-batatais.md)
-ALIAS_NAME="recreate-batatais-scene"
-ALIAS_URL="$BASE_URL/batatais/skills/$ALIAS_NAME/SKILL.md"
+SKILL_FILES="SKILL.md references/evidence.md references/modelling.md references/example-batatais.md"
+OLD_NAME="recreate-batatais-scene"
 
 say() { printf '\033[1;32m==> %s\033[0m\n' "$*"; }
 info() { printf '    %s\n' "$*"; }
@@ -27,16 +26,14 @@ warn() { printf '\033[1;33m[!] %s\033[0m\n' "$*"; }
 
 usage() {
   echo "Install the building-reconstruction skill ($SKILL_NAME) into your agent CLI."
-  echo "Usage: curl -fsSL https://raw.githubusercontent.com/DanielLandi/plugins/main/building-reconstruction/install.sh | bash -s -- [options]"
+  echo "Usage: curl -fsSL https://raw.githubusercontent.com/DanielLandi/plugins/main/building-reconstruction/install.sh | sh -s -- [options]"
   echo "Options:"
   echo "  --claude, --gemini (--antigravity), --codex (--chatgpt), --all   choose the CLI (default: every CLI found)"
   echo "  --project          install into the current folder instead of your home folder"
-  echo "  --batatais-alias   also install the old recreate-batatais-scene skill name as a pointer"
 }
 
 target="auto"
 project_mode=0
-want_alias=0
 
 for arg in "$@"; do
   case "$arg" in
@@ -45,7 +42,6 @@ for arg in "$@"; do
     --codex|--chatgpt) target="codex" ;;
     --all) target="all" ;;
     --project) project_mode=1 ;;
-    --batatais-alias) want_alias=1 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "error: unknown option $arg (see --help)" >&2; exit 2 ;;
   esac
@@ -65,25 +61,22 @@ fetch() {
 say "Downloading the building-reconstruction skill..."
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
-for rel in "${SKILL_FILES[@]}"; do
+for rel in $SKILL_FILES; do
   mkdir -p "$STAGE/$SKILL_NAME/$(dirname "$rel")"
   fetch "$SKILL_URL/$rel" "$STAGE/$SKILL_NAME/$rel"
 done
-mkdir -p "$STAGE/$ALIAS_NAME"
-fetch "$ALIAS_URL" "$STAGE/$ALIAS_NAME/SKILL.md"
 
 installed_any=0
 
 install_to() {
-  local root="$1" label="$2"
+  root="$1"
   mkdir -p "$root"
   rm -rf "${root:?}/$SKILL_NAME"
   cp -R "$STAGE/$SKILL_NAME" "$root/$SKILL_NAME"
-  info "Installed for $label: $root/$SKILL_NAME"
-  if [ "$want_alias" = 1 ] || [ -d "$root/$ALIAS_NAME" ]; then
-    mkdir -p "$root/$ALIAS_NAME"
-    cp "$STAGE/$ALIAS_NAME/SKILL.md" "$root/$ALIAS_NAME/SKILL.md"
-    info "Old name $ALIAS_NAME now points to $SKILL_NAME: $root/$ALIAS_NAME"
+  info "Installed for $2: $root/$SKILL_NAME"
+  if [ -d "$root/$OLD_NAME" ]; then
+    rm -rf "${root:?}/$OLD_NAME"
+    info "Removed the old $OLD_NAME skill (now $SKILL_NAME): $root/$OLD_NAME"
   fi
   installed_any=1
 }

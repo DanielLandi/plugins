@@ -4,7 +4,7 @@ Public Claude Code marketplace `daniellandi`. It holds `lesson-videos` (narrated
 (theme → Suno song → code-rendered music video), `explainer-videos` (topic → narrated explainer video), `terrain-3d`
 (terrain and vegetation studies from a coordinate, plus a portable bicycle for the pages that present them) and
 `building-reconstruction` (a Blender reconstruction workflow for a building and its surroundings, also usable in
-Codex; `batatais` is its old name, kept as an alias). Users install with
+Codex; renamed from Batatais in December 2026, with no alias left). Users install with
 `/plugin marketplace add DanielLandi/plugins` then
 `/plugin install lesson-videos@daniellandi`.
 
@@ -68,20 +68,19 @@ historical reference only — never a source of truth for current behavior.
 
 ## building-reconstruction ownership
 
-`building-reconstruction/` is the canonical public package (formerly `batatais/`). Keep its skill and compatibility
-installer here; do not maintain recipe copies in Blender or HAIK. Bump both manifests (`.claude-plugin/plugin.json`
-and `plugin.json`) and its marketplace version together when the package changes; `tests/test_br_packaging.py`
-checks them.
+`building-reconstruction/` is the canonical public package (renamed from Batatais; the old folder is gone). Keep its
+skill and compatibility installer here; do not maintain recipe copies in Blender or HAIK. Bump both manifests
+(`.claude-plugin/plugin.json` and `plugin.json`) and its marketplace version together when the package changes;
+`tests/test_br_packaging.py` checks them.
 
 - **Building-agnostic method.** `skills/reconstruct-building/SKILL.md` and its `references/` describe the general
   method; place names belong only in `references/example-batatais.md`, the worked example (the test enforces it).
 - **Installer file list.** `install.sh` fetches the files named in `SKILL_FILES`; add a new skill file there too.
-- **`batatais/` is an alias only.** It keeps its two manifests, a README, `install.sh` (which forwards to the new
-  installer; HAIK's old installer URL redirects to it) and the `recreate-batatais-scene` pointer skill, whose raw
-  URL old links also use. Do not grow it back into a recipe. Bump its versions together only when the pointer
-  changes.
+- **POSIX installer.** HAIK's old Batatais installer URL redirects to `install.sh` and runs it as `curl ... | sh`
+  with no arguments, so keep it plain POSIX sh (no bash arrays or `pipefail`); `tests/test_br_install.py` runs it
+  under `sh` and `dash`. It removes a leftover `recreate-batatais-scene` skill folder where it installs.
 - **Privacy:** the method came from a private Blender project. Copy no private assets, paths, names or sites from
-  it; `tests/test_br_privacy.py` scans both packages (with `.private-terms.txt` when present).
+  it; `tests/test_br_privacy.py` scans the package (with `.private-terms.txt` when present).
 
 ## music-video
 

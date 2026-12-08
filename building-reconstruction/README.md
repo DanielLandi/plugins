@@ -7,8 +7,9 @@ generate every object, so the model can be rebuilt, corrected and extended.
 
 The worked example is the Igreja Matriz de Batatais (Brazil), its two praças and the
 streets around them; see the [published reconstructions](https://haik.world/models/batatais/about/).
-This plugin was called `batatais` until version 1.0.1; that name is kept as an
-[alias](../batatais/README.md).
+This plugin was called `batatais` until version 1.0.1. The old name has been removed;
+install `building-reconstruction` instead (and `/plugin uninstall batatais@daniellandi` if
+you still have it).
 
 This plugin contains instructions, not a model, generators, photographs or `.blend`
 files. Your agent writes a new reconstruction for your site. Blender and an agent with
@@ -49,12 +50,12 @@ Restart the agent session if newly installed skills are not yet listed.
 Agents that read skills from a folder (macOS, Linux or another Bash environment):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/DanielLandi/plugins/main/building-reconstruction/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/DanielLandi/plugins/main/building-reconstruction/install.sh | sh
 ```
 
-Options: `--claude`, `--gemini`, `--codex`, `--all`, `--project` (into the current
-folder), `--batatais-alias` (also keep the old skill name as a pointer). Or paste this
-into an agent with access to public GitHub:
+Options (after `sh -s --`): `--claude`, `--gemini`, `--codex`, `--all`, `--project` (into
+the current folder). It also removes an old `recreate-batatais-scene` skill folder it
+finds. Or paste this into an agent with access to public GitHub:
 
 ```text
 Install the building-reconstruction plugin from https://github.com/DanielLandi/plugins/tree/main/building-reconstruction for this CLI. Read its README and skills/reconstruct-building/SKILL.md, use this CLI's supported plugin or skill installation mechanism, and do not start building yet.
