@@ -7,6 +7,10 @@ voice:
   id: ""
   name: ""
   speed: 1.0
+# Each finished film goes to <results>/<date>_<language>_<voice>[_<tag>]/. Optional, per language: the narrator's
+# name when that language has its own voice, and a short tag to tell cuts apart. For example:
+# films:
+#   pt-BR: {voice: Lucas, tag: casual}
 # Most you allow this video to spend on paid calls, in US dollars. 0 refuses every paid call.
 cap: 0.0
 takes: {}
