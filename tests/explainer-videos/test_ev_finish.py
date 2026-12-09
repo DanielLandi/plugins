@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from explainer import finish
+from explainer import films, finish
 from explainer.errors import EVError
 from test_ev_timeline import script_of, video
 
@@ -39,13 +39,19 @@ def test_swell_filter_shape():
     assert finish.swell_filter([]) == "volume='pow(10,12.0*(0)/20)':eval=frame"
 
 
-def test_output_names_with_lang_and_as(ev_ws):
+def test_output_names_in_a_film_folder_and_in_the_flat_layout(ev_ws):
     v = video(ev_ws, script_of(("Blue", ["The sky is blue."])), languages=("en", "pt-BR"))
-    assert finish.music_path(v, "pt-BR", None).name == "sky.pt-BR.music.mp4"
-    assert finish.music_path(v, None, None).name == "sky.music.mp4"
-    assert finish.music_path(v, None, "sky.next").name == "sky.next.music.mp4"
-    assert finish.music_path(v, "pt-BR", "sky.next").name == "sky.next.pt-BR.music.mp4"
-    assert finish.music_path(v, "pt-BR", None).parent == v.results
+    p = films.Place(v, "pt-BR", v.results / "2026-12-08_pt-BR_Lucas")
+    assert (p.film().name, p.music().name, p.music("next").name) == ("video.mp4", "video.music.mp4", "next.music.mp4")
+    assert (p.captions(".srt").name, p.description.name, p.pinned.name) == ("captions.srt", "description.txt",
+                                                                          "pinned-comment.txt")
+    assert (p.thumb(0, "main").name, p.thumb(1, "x").name) == ("thumbnail.jpg", "thumbnail-b.jpg")
+    assert p.preview(p.thumb(1, "x"), 320) == p.dir / "youtube" / "thumbnail-b.320.jpg"
+    f = films.flat_place(v, "pt-BR")
+    assert f.music().name == "sky.pt-BR.music.mp4" and f.music("sky.next").name == "sky.next.pt-BR.music.mp4"
+    assert f.music().parent == v.results and f.pinned == v.results / "youtube" / "pinned.pt-BR.txt"
+    assert f.thumb(0, "main") == v.results / "youtube" / "thumb-main.pt-BR.jpg"
+    assert films.flat_place(v, "en").film() == v.results / "sky.mp4"
 
 
 def test_render_refuses_without_timeline(ev_ws):
@@ -110,7 +116,12 @@ def _fake_engine(monkeypatch, returncode=0):
         return returncode
     monkeypatch.setattr(finish.engine, "run_node", run_node)
     passes = []
-    monkeypatch.setattr(finish, "loudnorm", lambda src, dst, target: passes.append((src.name, dst.name)))
+
+    def loudnorm(src, dst, target):  # writes the film, as the real pass does
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(b"film")
+        passes.append((src.name, dst.name))
+    monkeypatch.setattr(finish, "loudnorm", loudnorm)
     return passes
 
 
@@ -125,7 +136,7 @@ def test_audio_without_as_leaves_another_name_alone(ev_ws, monkeypatch):
     passes = _fake_engine(monkeypatch)
     finish.render(v, "final", None, "sky.next")
     with pytest.raises(EVError, match="final"):
-        finish.render(v, "audio", None, None)  # sky.mp4 has no render of its own
+        finish.render(v, "audio", None, None)  # video.mp4 has no render of its own
     assert [dst for _src, dst in passes] == ["sky.next.mp4"]
     finish.render(v, "audio", None, "sky.next")
     assert [dst for _src, dst in passes] == ["sky.next.mp4", "sky.next.mp4"]
@@ -207,22 +218,23 @@ def test_music_over_a_published_music_film_needs_replace(ev_ws, monkeypatch, tmp
 def test_final_over_a_published_film_is_refused_without_as_or_replace(ev_ws, monkeypatch):
     v = _ready(ev_ws)
     passes = _fake_engine(monkeypatch)
-    v.results.mkdir(parents=True, exist_ok=True)
-    (v.results / "sky.mp4").write_bytes(b"published")
-    with pytest.raises(EVError, match=r"sky\.mp4 is already published.*--as <new name>.*--replace"):
+    folder = films.new_place(v, "en").dir
+    folder.mkdir(parents=True)
+    (folder / "video.mp4").write_bytes(b"published")
+    with pytest.raises(EVError, match=r"video\.mp4 is already published.*--as <new name>.*--replace"):
         finish.render(v, "final", None, None)
     assert passes == [] and not list(v.work.glob("*raw*"))  # refused before rendering
-    (v.results / "sky.next.mp4").write_bytes(b"an earlier try")
+    (folder / "sky.next.mp4").write_bytes(b"an earlier try")
     finish.render(v, "final", None, "sky.next")  # --as may overwrite its own name
     finish.render(v, "final", None, None, replace=True)
-    assert [dst for _src, dst in passes] == ["sky.next.mp4", "sky.mp4"]
+    assert [dst for _src, dst in passes] == ["sky.next.mp4", "video.mp4"]
     with pytest.raises(EVError, match="--replace"):
         finish.render(v, "audio", None, None)
     finish.render(v, "audio", None, None, replace=True)
     finish.render(v, "rough", None, None)  # a rough cut is not published
     (v.results / "sky.rough.mp4").write_bytes(b"old rough")
     finish.render(v, "rough", None, None)
-    assert [dst for _src, dst in passes][2:] == ["sky.mp4", "sky.rough.mp4", "sky.rough.mp4"]
+    assert [dst for _src, dst in passes][2:] == ["video.mp4", "sky.rough.mp4", "sky.rough.mp4"]
 
 
 def test_render_command_passes_replace(ev_ws, monkeypatch, tmp_path):
@@ -257,9 +269,8 @@ def test_audio_and_music_refusals_point_to_the_rename_or_replace_not_as(ev_ws, m
 
 
 @pytest.mark.parametrize("kind,name,published", [
-    ("final", "sky", "sky.mp4"),                       # --as the published name itself
-    ("final", "sky.music", "sky.music.mp4"),           # lands on the published music film
-    ("final", "sky.pt-BR", "sky.pt-BR.mp4"),           # lands on the other language's published film
+    ("final", "video", "video.mp4"),                   # --as the published name itself
+    ("final", "video.music", "video.music.mp4"),       # lands on the published music film
     ("music", "sky.next", None),                       # its own name: allowed (no published file there)
 ])
 def test_the_guard_compares_where_the_file_lands_not_whether_a_name_was_given(ev_ws, monkeypatch, tmp_path, kind,
@@ -270,9 +281,10 @@ def test_the_guard_compares_where_the_file_lands_not_whether_a_name_was_given(ev
     monkeypatch.setattr(finish, "_bed_start", lambda bed: 0.0)
     passes = _fake_engine(monkeypatch)
     _failing_ffmpeg(monkeypatch, fail=False)
-    v.results.mkdir(parents=True, exist_ok=True)
-    for f in ("sky.mp4", "sky.music.mp4", "sky.pt-BR.mp4", "sky.next.mp4", "sky.next.music.mp4"):
-        (v.results / f).write_bytes(b"published")
+    folder = films.new_place(v, "en").dir
+    folder.mkdir(parents=True)
+    for f in ("video.mp4", "video.music.mp4", "sky.next.mp4", "sky.next.music.mp4"):
+        (folder / f).write_bytes(b"published")
     bed = tmp_path / "bed.mp3"
     bed.write_bytes(b"bed")
     go = (lambda **k: finish.render(v, "final", None, name, **k)) if kind == "final" else \
@@ -282,7 +294,7 @@ def test_the_guard_compares_where_the_file_lands_not_whether_a_name_was_given(ev
         return
     with pytest.raises(EVError, match=rf"{published.replace('.', '[.]')} is already published"):
         go()
-    assert passes == [] and (v.results / published).read_bytes() == b"published"
+    assert passes == [] and (folder / published).read_bytes() == b"published"
     go(replace=True)
 
 

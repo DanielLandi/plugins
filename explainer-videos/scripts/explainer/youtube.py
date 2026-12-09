@@ -1,12 +1,16 @@
-"""The YouTube package, written to <results>/<slug>/youtube/: captions, description, pinned comment, thumbnails and
-an offline page that lists them with Copy buttons.
+"""The YouTube package, written into the film's folder (films.py), beside the film it goes with: captions,
+description, pinned comment, thumbnails and an offline page that lists them with Copy buttons.
 
-    captions[.<lang>].srt|.vtt     cues from the language's own timeline (word timings), at most two lines each
-    description[.<lang>].txt       what to paste: the text, chapters and credits (YouTube's rules are checked first)
-    pinned[.<lang>].txt            the comment to pin: every source in full, then the notes on simplifications
-    thumb-<key>[.<lang>].jpg       1280x720 under 2 MB, with previews thumb-<key>[.<lang>].320.jpg and .168.jpg
-    earlier-thumbs/                the language's thumbnails no longer in thumbs.tsx, moved aside by `thumbs`
-    index.html                     the page
+    captions.srt, captions.vtt     cues from the language's own timeline (word timings), at most two lines each
+    description.txt                what to paste: the text, chapters and credits (YouTube's rules are checked first)
+    pinned-comment.txt             the comment to pin: every source in full, then the notes on simplifications
+    thumbnail.jpg                  1280x720 under 2 MB, from the first element of thumbs.tsx; thumbnail-b.jpg … the
+                                   others in order
+    youtube/index.html             the page; youtube/<thumbnail>.320.jpg and .168.jpg the previews
+    youtube/earlier-thumbs/        the previous round of thumbnails, moved aside by `thumbs` (named by their key)
+
+A video of the flat layout (before 0.2.0, not tidied) keeps its package in the results folder's youtube/ with the
+names it had: captions[.<lang>].srt, description[.<lang>].txt, pinned[.<lang>].txt, thumb-<key>[.<lang>].jpg.
 
 The text comes from the video's youtube.md (`## Title options`, `## Description`, `## Notes on simplifications`; a
 language other than the primary has its own `## <code>` section with the same three parts as `###` headings).
@@ -17,7 +21,7 @@ import os
 import re
 from pathlib import Path
 
-from . import engine, finish
+from . import engine, films, finish
 from .build import engine_session
 from .errors import EVError
 from .scriptdoc import parse_sources
@@ -30,8 +34,8 @@ PINNED_LIMIT = 10000
 TITLE_LIMIT = 100
 MIN_CHAPTERS, MIN_CHAPTER_SECONDS = 3, 10
 THUMB_BYTES = 2_000_000
-PREVIEWS = (320, 168)  # widths of the previews: a feed card and the side list
-EARLIER = "earlier-thumbs"  # where `thumbs` moves the thumbnails no longer in thumbs.tsx
+PREVIEWS = films.PREVIEWS
+EARLIER = films.EARLIER
 LABELS = {
     "en": {"chapters": "CHAPTERS", "credits": "CREDITS", "sources": "SOURCES", "notes": "NOTES ON SIMPLIFICATIONS"},
     "pt": {"chapters": "CAPÍTULOS", "credits": "CRÉDITOS", "sources": "FONTES", "notes": "NOTAS SOBRE SIMPLIFICAÇÕES"},
@@ -41,14 +45,6 @@ LABELS = {
 # Lines the template's youtube.md holds until the author writes the real text; a file that still has one is refused.
 PLACEHOLDERS = ("What this film explains, in two or three sentences. Replace this text before you publish.",
                 "One line per simplification the film made.")
-
-
-def folder(video: Video) -> Path:
-    return video.results / "youtube"
-
-
-def _name(video: Video, stem: str, lang: str | None, ext: str) -> str:
-    return f"{stem}{video.lang_suffix(lang)}{ext}"
 
 
 def _write(path: Path, text: str) -> Path:
@@ -144,9 +140,9 @@ def captions(video: Video, lang: str | None) -> tuple[str, str]:
 
 def write_captions(video: Video, lang: str | None) -> list[Path]:
     code = language(video, lang)
+    place = films.find(video, code)
     srt, vtt = captions(video, code)
-    out = folder(video)
-    return [_write(out / _name(video, "captions", code, ".srt"), srt), _write(out / _name(video, "captions", code, ".vtt"), vtt)]
+    return [_write(place.captions(".srt"), srt), _write(place.captions(".vtt"), vtt)]
 
 
 # ---- youtube.md -----------------------------------------------------------------------------------------------------
@@ -318,10 +314,10 @@ def description(video: Video, lang: str | None) -> tuple[str, str]:
 
 def write_description(video: Video, lang: str | None) -> list[Path]:
     code = language(video, lang)
+    place = films.find(video, code)
     desc, pinned = description(video, code)  # checked first: nothing is written when a rule is broken
-    out = folder(video)
-    made = [_write(out / _name(video, "description", code, ".txt"), desc)]
-    pin = out / _name(video, "pinned", code, ".txt")
+    made = [_write(place.description, desc)]
+    pin = place.pinned
     if pinned:
         made.append(_write(pin, pinned))
     else:
@@ -331,15 +327,12 @@ def write_description(video: Video, lang: str | None) -> list[Path]:
 
 # ---- thumbnails -----------------------------------------------------------------------------------------------------
 
-def finish_thumb(video: Video, png: Path, key: str, lang: str | None) -> list[Path]:
-    """A rendered PNG to thumb-<key>[.<lang>].jpg at 1280x720 (under 2 MB) and its previews 320 and 168 px wide."""
-    code = language(video, lang)
+def finish_thumb(png: Path, jpg: Path, previews: list[Path]) -> list[Path]:
+    """A rendered PNG to `jpg` at 1280x720 (under 2 MB) and its previews (one path per width in PREVIEWS)."""
     w, h = _size(png)
     if abs(w * 9 - h * 16) > max(w, h) * 9 // 100:  # within 1 %: a thumbnail is never stretched to fit
         raise EVError(f"{png.name} is {w}x{h}, not 16:9: YouTube shows thumbnails at 1280x720, so make it 16:9")
-    out = folder(video)
-    out.mkdir(parents=True, exist_ok=True)
-    jpg = out / _name(video, f"thumb-{key}", code, ".jpg")
+    jpg.parent.mkdir(parents=True, exist_ok=True)
     ffmpeg = finish._ffmpeg()
     for q in (2, 4, 6, 9, 13, 18, 24, 31):  # quality steps, best first, until it is small enough
         finish._run([ffmpeg, "-y", "-loglevel", "error", "-i", str(png), "-vf", "scale=1280:720:flags=lanczos",
@@ -350,8 +343,8 @@ def finish_thumb(video: Video, png: Path, key: str, lang: str | None) -> list[Pa
         jpg.unlink(missing_ok=True)
         raise EVError(f"{jpg.name} is still over 2 MB at the lowest quality: simplify the picture")
     files = [jpg]
-    for w in PREVIEWS:
-        small = out / _name(video, f"thumb-{key}", code, f".{w}.jpg")
+    for w, small in zip(PREVIEWS, previews):
+        small.parent.mkdir(parents=True, exist_ok=True)
         finish._run([ffmpeg, "-y", "-loglevel", "error", "-i", str(jpg), "-vf", f"scale={w}:-2:flags=lanczos",
                      "-frames:v", "1", str(small)], "the thumbnail preview")
         files.append(small)
@@ -368,21 +361,14 @@ def _size(png: Path) -> tuple[int, int]:
         raise EVError(f"{png.name} is not a picture ffprobe can read") from None
 
 
-def _old_thumbs(video: Video, code: str) -> list[Path]:
-    """This language's thumbnails and previews in the package (thumb-<key>[.<lang>][.320|.168].jpg); a key is
-    letters, digits and dashes, as Remotion composition ids are."""
-    pattern = re.compile(r"thumb-[A-Za-z0-9-]+" + re.escape(video.lang_suffix(code))
-                         + r"(?:\.(?:" + "|".join(str(w) for w in PREVIEWS) + r"))?\.jpg")
-    out = folder(video)
-    return [f for f in out.iterdir() if pattern.fullmatch(f.name)] if out.is_dir() else []
-
-
 def film_frames(video: Video, lang: str | None, seconds: list[float]) -> list[str]:
     """Take frames of the finished film into _source/images/thumb-frame-<s>.png, so a thumbnail can use one as its
     `image` (Thumb image="images/thumb-frame-12.png"). Returns those public paths."""
-    film = video.film(language(video, lang))
-    if not film.is_file():
-        raise EVError(f"{film} does not exist: render the film first, then take frames of it")
+    code = language(video, lang)
+    try:
+        film = films.find(video, code).film()
+    except EVError as e:
+        raise EVError(f"{e} (render the film first, then take frames of it)") from None
     ffmpeg, made = finish._ffmpeg(), []
     for s in seconds:
         rel = f"images/thumb-frame-{s:g}.png"
@@ -394,30 +380,60 @@ def film_frames(video: Video, lang: str | None, seconds: list[float]) -> list[st
     return made
 
 
+def _rendered(work: Path) -> list[Path]:
+    """The rendered PNGs in thumbs.tsx's order (order.txt, written by the engine), any others after them by name."""
+    pngs = {p.stem: p for p in work.glob("*.png")}
+    f = work / "order.txt"
+    order = [k for k in (f.read_text(encoding="utf-8").split() if f.is_file() else []) if k in pngs]
+    return [pngs[k] for k in order] + [pngs[k] for k in sorted(pngs) if k not in order]
+
+
 def thumbs(video: Video, lang: str | None, frames: list[float] = ()) -> list[Path]:
-    """Render each Thumb-<key> composition of thumbs.tsx (needs the engine), then finish each as a JPG with previews.
-    `frames` are seconds of the finished film to save first, for the thumbnails to use as pictures."""
+    """Render each Thumb-<key> composition of thumbs.tsx (needs the engine), then finish each as a JPG with previews
+    beside the film: the first is thumbnail.jpg, the others thumbnail-b.jpg, -c … in thumbs.tsx's order. The previous
+    round moves to youtube/earlier-thumbs/ (named thumb-<key>.jpg), unless a thumbnail of the same name and key
+    replaces it. `frames` are seconds of the finished film to save first, for the thumbnails to use as pictures."""
     code = language(video, lang)
+    place = films.find(video, code)  # the film the package goes with
     if frames:
         film_frames(video, code, list(frames))
     work = video.work / "thumbs" / code
-    files: list[Path] = []
     with engine_session(video, code) as (rt, _entry, env):
         cmd = [*engine.tool(rt, "tsx"), "tools/thumbs.mts", "--out", str(work)]
         if engine.run_node(cmd, rt, env):
             raise EVError("the thumbnails failed to render (the reason is above)")
-    old = _old_thumbs(video, code)
-    for png in sorted(work.glob("*.png")):
-        files += finish_thumb(video, png, png.stem, code)
-    if not files:
+    pngs = _rendered(work)
+    if not pngs:
         raise EVError("no thumbnails were rendered: add elements to THUMBS in thumbs.tsx")
-    stale = sorted(set(old) - set(files))  # taken out of thumbs.tsx (or renamed): out of the package, kept aside
-    if stale:
-        aside = folder(video) / EARLIER
-        aside.mkdir(exist_ok=True)
-        for f in stale:
-            os.replace(f, aside / f.name)
-    return files
+    stage = video.work / "thumbs" / f"{code}-finished"
+    if stage.is_dir():
+        for old in stage.rglob("*"):
+            if old.is_file():
+                old.unlink()
+    staged: list[tuple[Path, Path]] = []  # (finished file in the stage, where it goes)
+    new_keys: dict[str, str] = {}
+    for i, png in enumerate(pngs):
+        jpg = place.thumb(i, png.stem)
+        previews = [place.preview(jpg, w) for w in PREVIEWS]
+        made = finish_thumb(png, stage / jpg.name, [stage / "previews" / p.name for p in previews])
+        staged += list(zip(made, [jpg, *previews]))
+        new_keys[jpg.name] = png.stem
+    old_keys = place.thumb_keys()
+    for name, files in place.thumbs().items():  # the previous round, unless the same thumbnail takes its place
+        k = old_keys.get(name)
+        if k is not None and new_keys.get(name) == k:
+            continue
+        aside = place.youtube / EARLIER
+        aside.mkdir(parents=True, exist_ok=True)
+        for f in files:
+            to = f.name if place.flat or k is None else f.name.replace(Path(name).stem, f"thumb-{k}", 1)
+            os.replace(f, aside / to)
+    for src, dst in staged:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(src, dst)
+    if not place.flat:
+        _write(place.youtube / films.KEYS_FILE, "".join(f"{n}\t{k}\n" for n, k in new_keys.items()))
+    return [dst for _src, dst in staged]
 
 
 # ---- the page -------------------------------------------------------------------------------------------------------
@@ -436,14 +452,34 @@ document.body.removeChild(a)}
 if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,fallback)}else{fallback()}}"""
 
 
-def page(video: Video) -> Path:
-    """youtube/index.html: the title options, description and pinned comment (each with a Copy button), the caption
-    files and the thumbnails with their previews. Offline: no script, font or picture from outside the folder."""
-    out = folder(video)
-    files = sorted(p for p in out.glob("*") if p.is_file() and p.name != "index.html" and not p.name.endswith(".tmp")) if out.is_dir() else []
+def page(video: Video, lang: str | None = None) -> Path:
+    """youtube/index.html beside the film: the title options, description and pinned comment (each with a Copy
+    button), the caption files and the thumbnails with their previews. Offline: no script, font or picture from
+    outside the film's folder. (The flat layout's page lists every language's package, as before.)"""
+    code = language(video, lang)
+    place = films.find(video, code)
+    out = place.youtube
+    if place.flat:
+        files = sorted(p for p in out.glob("*") if p.is_file() and p.name != "index.html" and not p.name.endswith(".tmp")) if out.is_dir() else []
+        texts = [f for f in files if re.fullmatch(r"(?:description|pinned)(?:\.[^.]+)?\.txt", f.name)]
+        caps = [f for f in files if f.suffix in (".srt", ".vtt")]
+        imgs = [f for f in files if f.suffix == ".jpg"]
+        codes = video.languages
+    else:
+        texts = [f for f in (place.description, place.pinned) if f.is_file()]
+        caps = [f for f in (place.captions(".srt"), place.captions(".vtt")) if f.is_file()]
+        current = place.thumbs()  # thumbnail.jpg first, then -b, -c …
+        imgs = [f for name in sorted(current, key=lambda x: (x != "thumbnail.jpg", x)) for f in current[name]]
+        files = texts + caps + imgs
+        codes = [code]
     if not files:
-        raise EVError(f"nothing in {out} yet: run `youtube {video.slug} captions`, `description` or `thumbs` first")
+        raise EVError(f"nothing in {place.dir if not place.flat else out} yet: run `youtube {video.slug} captions`, "
+                      "`description` or `thumbs` first")
+    keys = place.thumb_keys() if not place.flat else {}
     esc, body, n = html.escape, [], 0
+
+    def href(f: Path) -> str:
+        return f.name if f.parent == out else f"../{f.name}"
 
     def block(heading: str, text: str, sub: str = "") -> str:
         nonlocal n
@@ -451,25 +487,26 @@ def page(video: Video) -> Path:
         return (f'<h2>{esc(heading)}</h2>{f"<p>{esc(sub)}</p>" if sub else ""}<p><button type="button" '
                 f'onclick="copyText(\'t{n}\',this)">Copy</button></p><pre id="t{n}">{esc(text)}</pre>')
 
-    for code in video.languages:
+    for c in codes:
         try:
-            options = titles(video, code)
+            options = titles(video, c)
         except EVError:
             continue
-        body.append(block(f"Title options ({code})", "\n".join(options)))
-    for f in files:
-        if re.fullmatch(r"(?:description|pinned)(?:\.[^.]+)?\.txt", f.name):
-            body.append(block(f.name, f.read_text(encoding="utf-8"), "Paste into YouTube." if f.name.startswith("description")
-                              else "Pin this comment under the video."))
-    caps = [f for f in files if f.suffix in (".srt", ".vtt")]
+        body.append(block(f"Title options ({c})", "\n".join(options)))
+    for f in texts:
+        body.append(block(f.name, f.read_text(encoding="utf-8"), "Paste into YouTube." if f.name.startswith("description")
+                          else "Pin this comment under the video."))
     if caps:
-        body.append("<h2>Captions</h2><ul>" + "".join(f'<li><a class="file" href="{esc(f.name)}" download>{esc(f.name)}</a></li>' for f in caps) + "</ul>")
-    imgs = [f for f in files if f.suffix == ".jpg"]
+        body.append("<h2>Captions</h2><ul>" + "".join(f'<li><a class="file" href="{esc(href(f))}" download>{esc(f.name)}</a></li>' for f in caps) + "</ul>")
     if imgs:
+        def label(f: Path) -> str:
+            k = keys.get(f.name)
+            return f"{f.name} ({k})" if k else f.name
         body.append('<h2>Thumbnails</h2><div class="thumbs">' + "".join(
-            f'<p><span class="file">{esc(f.name)}</span><img src="{esc(f.name)}" alt="{esc(f.name)}"></p>' for f in imgs) + "</div>")
+            f'<p><span class="file">{esc(label(f))}</span><img src="{esc(href(f))}" alt="{esc(f.name)}"></p>' for f in imgs) + "</div>")
     heading = esc(video.cfg.get("title") or video.slug)
+    where = "" if place.flat else f" ({esc(place.dir.name)})"
     doc = (f'<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>{heading}: YouTube package</title>'
            f'<meta name="viewport" content="width=device-width,initial-scale=1"><style>{CSS}</style></head><body>'
-           f"<h1>{heading}: YouTube package</h1>" + "".join(body) + f"<script>{SCRIPT}</script></body></html>\n")
+           f"<h1>{heading}: YouTube package{where}</h1>" + "".join(body) + f"<script>{SCRIPT}</script></body></html>\n")
     return _write(out / "index.html", doc)

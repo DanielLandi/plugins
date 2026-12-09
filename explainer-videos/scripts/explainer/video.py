@@ -60,7 +60,9 @@ class Video:
         suffix = self.lang_suffix(lang)  # the primary language's takes sit directly in narration/
         return self.source / "narration" / lang if suffix else self.source / "narration"
 
-    def film(self, lang: str | None = None, name: str | None = None) -> Path:
+    def flat_film(self, lang: str | None = None, name: str | None = None) -> Path:
+        """A film's path in the flat layout of 0.1.x (<name or slug>[.<lang>].mp4 in the results folder). Finished
+        films now go to film folders (films.py); rough cuts still go here."""
         return self.results / f"{name or self.slug}{self.lang_suffix(lang)}.mp4"
 
 

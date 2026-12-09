@@ -22,7 +22,7 @@ def test_versions_agree():
     market = json.loads((REPO / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
     entry = next(p for p in market["plugins"] if p["name"] == "explainer-videos")
     assert plugin["name"] == "explainer-videos"
-    assert plugin["version"] == entry["version"] == explainer.__version__ == "0.1.2"
+    assert plugin["version"] == entry["version"] == explainer.__version__ == "0.2.0"
     assert entry["source"] == "./explainer-videos" and entry["category"] == "education"
 
 
@@ -46,9 +46,9 @@ def test_help_runs(run_ev):
 
 
 def test_version_and_doctor_first_line(run_ev):
-    assert run_ev("--version").stdout.strip().endswith("0.1.2")
+    assert run_ev("--version").stdout.strip().endswith("0.2.0")
     r = run_ev("doctor", "--no-install", "--no-keys")
-    assert r.stdout.splitlines()[0] == "ok   explainer-videos 0.1.2"
+    assert r.stdout.splitlines()[0] == "ok   explainer-videos 0.2.0"
 
 
 def test_error_is_one_line(run_ev):

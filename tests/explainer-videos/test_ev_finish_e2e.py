@@ -41,7 +41,7 @@ def film(ev_ws, installed, monkeypatch, ev_mp3):
 
 def test_final_render_meets_loudness(film):
     out = finish.render(film, "final", None, None)
-    assert out == film.results / "sky.mp4"
+    assert out.name == "video.mp4" and out.parent.parent == film.results  # in today's film folder
     lufs, peak = finish.measure(out)
     assert lufs == pytest.approx(-14.0, abs=0.5)
     assert peak <= -1.5
@@ -60,7 +60,7 @@ def test_music_mix_names_and_stays_under_the_peak(film, tmp_path):
     subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(tmp_path / "quiet.mp3"), "-i", str(tmp_path / "tone.mp3"),
                     "-filter_complex", "[0][1]concat=n=2:v=0:a=1", str(bed)], check=True)  # 1 s of silence, then a tone
     out = finish.music(film, bed, None, "sky.next")
-    assert out == film.results / "sky.next.music.mp4"
+    assert out == final.with_name("sky.next.music.mp4")
     lufs, peak = finish.measure(out)
     assert peak <= -1.0
     assert lufs == pytest.approx(-14.0, abs=0.5)

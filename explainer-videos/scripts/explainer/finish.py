@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 from typing import Literal
 
-from . import engine
+from . import engine, films
 from .build import engine_session
 from .errors import EVError
 from .style import load_style
@@ -68,12 +68,9 @@ def _target(video: Video) -> float:
     return load_style(style).loudness if style.is_file() else -14.0
 
 
-def music_path(video: Video, lang: str | None, name: str | None) -> Path:
-    return video.film(lang, name).with_suffix(".music.mp4")
-
-
 def _rough_path(video: Video, lang: str | None, name: str | None) -> Path:
-    return video.film(lang, name).with_suffix(".rough.mp4")
+    """A rough cut is not a finished film: it stays in the results folder itself, <name>[.<lang>].rough.mp4."""
+    return video.flat_film(lang, name).with_suffix(".rough.mp4")
 
 
 def _ffmpeg_to(cmd: list[str], dst: Path, what: str) -> None:
@@ -92,28 +89,23 @@ def _ffmpeg_to(cmd: list[str], dst: Path, what: str) -> None:
         part.unlink(missing_ok=True)
 
 
-def _published(video: Video) -> set[Path]:
-    """Every published file of the video: the film and its music film, in each language."""
-    codes = video.languages
-    return {p for code in codes for p in (video.film(code, None), music_path(video, code, None))}
-
-
 def _refuse_published(video: Video, out: Path, code: str, replace: bool, how: str) -> None:
     """A published film is overwritten only with --replace, whatever --as name led to it."""
-    if replace or not out.exists() or out not in _published(video):
+    if replace or not out.exists() or out.resolve() not in films.published(video):
         return
     lang = f" --lang {code}" if code != video.primary else ""
     if how == "final":
         way = f"run `render {video.slug} final{lang} --as <new name>` to keep it and write a new file"
     else:  # audio redoes an earlier render of that name, music goes under <name>.mp4: a new --as name has neither
-        way = ("rename it aside first (to the next free <name>.v<n>.mp4, as in the finish reference's rename "
-               "steps)")
+        way = "rename it aside first (to the next free .v<n> name, as in the finish reference's rename steps)"
     raise EVError(f"{out.name} is already published in {out.parent}: {way}, or add --replace to overwrite it")
 
 
-def _raw_path(video: Video, code: str, name: str | None, kind: str) -> Path:
-    """The unprocessed render of one film (its name and language), kept for `render audio`."""
-    return video.work / f"{'rough' if kind == 'rough' else 'final'}-raw.{video.film(code, name).stem}.mp4"
+def _raw_path(video: Video, out: Path, code: str, name: str | None, kind: str) -> Path:
+    """The unprocessed render of one film (its folder, name and language), kept for `render audio`."""
+    if kind == "rough":
+        return video.work / f"rough-raw.{video.flat_film(code, name).stem}.mp4"
+    return video.work / f"final-raw.{films.key(video, out)}.mp4"
 
 
 # ---- loudness -------------------------------------------------------------------------------------------------------
@@ -159,17 +151,26 @@ def measure(mp4: Path) -> tuple[float, float]:
 # ---- render ---------------------------------------------------------------------------------------------------------
 
 def render(video: Video, kind: Kind, lang: str | None, name: str | None, replace: bool = False) -> Path:
-    """rough: half size, CRF 28 (<name>.rough.mp4); final: full size, CRF 18 (<name>.mp4); audio: the loudness pass
-    again on the last final's render. Every one ends with the loudness pass; files go to the results folder, the
-    unprocessed render to the work folder. final and audio refuse to overwrite a published film unless `replace`."""
+    """rough: half size, CRF 28 (<name>[.<lang>].rough.mp4 in the results folder); final: full size, CRF 18, into
+    today's film folder as video.mp4 (or <name>.mp4); audio: the loudness pass again on the newest final render of
+    that name. Every one ends with the loudness pass; the unprocessed render goes to the work folder. final and audio
+    refuse to overwrite a published film unless `replace`."""
     code, _tl = _timeline(video, lang)
     if kind not in ("rough", "final", "audio"):
         raise EVError(f"render what? rough, final or audio (not '{kind}')")
-    out = _rough_path(video, code, name) if kind == "rough" else video.film(code, name)
-    raw = _raw_path(video, code, name, kind)
-    if kind == "audio":
-        if not raw.is_file():
-            raise EVError(f"no earlier render to redo the sound of: run `render {video.slug} final` first")
+    films.check_name(name)
+    if kind == "rough":
+        out = _rough_path(video, code, name)
+    elif kind == "final":
+        out = films.new_place(video, code).film(name)
+    else:  # the newest folder (or the flat layout) whose film of that name has its raw render
+        films_of_name = [p.film(name) for p in films.candidates(video, code)]
+        out = next((f for f in films_of_name if _raw_path(video, f, code, name, kind).is_file()), None)
+        if out is None:
+            raise EVError(f"no earlier render to redo the sound of: run `render {video.slug} final"
+                          + (f" --lang {code}" if code != video.primary else "") + (f" --as {name}" if name else "")
+                          + "` first")
+    raw = _raw_path(video, out, code, name, kind)
     if kind != "rough":
         _refuse_published(video, out, code, replace, kind)
     if kind != "audio":
@@ -184,7 +185,13 @@ def render(video: Video, kind: Kind, lang: str | None, name: str | None, replace
             part.replace(raw)
         finally:
             part.unlink(missing_ok=True)
-    loudnorm(raw, out, _target(video))
+    made = not out.parent.exists()
+    try:
+        loudnorm(raw, out, _target(video))
+    except BaseException:
+        if made and out.parent.is_dir() and not any(out.parent.iterdir()):
+            out.parent.rmdir()  # a failed first film leaves no empty folder
+        raise
     return out
 
 
@@ -252,19 +259,16 @@ def _bed_start(bed: Path) -> float:
 
 
 def music(video: Video, bed: Path, lang: str | None, name: str | None, replace: bool = False) -> Path:
-    """The finished film again with a quiet music bed: <name>.music.mp4. The bed skips its opening silence and its
-    ending, is looped with 8 s equal-power (qsin) crossfades, sits at -36 LUFS under the voice and rises by 12 dB
-    where nobody speaks for 2.5 s or more (eased in and out), then fades in and out; the mix ends in the limiter."""
+    """The finished film again with a quiet music bed: <name>.music.mp4 beside it, in the newest folder holding that
+    film. The bed skips its opening silence and its ending, is looped with 8 s equal-power (qsin) crossfades, sits at
+    -36 LUFS under the voice and rises by 12 dB where nobody speaks for 2.5 s or more (eased in and out), then fades in
+    and out; the mix ends in the limiter."""
     code, tl = _timeline(video, lang)
     bed = Path(bed)
     if not bed.is_file():
         raise EVError(f"the music bed {bed} does not exist")
-    src = video.film(code, name)
-    if not src.is_file():
-        raise EVError(f"{src.name} does not exist yet: run `render {video.slug} final"
-                      + (f" --lang {code}" if code != video.primary else "") + (f" --as {name}" if name else "")
-                      + "` first")
-    dst = music_path(video, code, name)
+    place = films.find(video, code, name)
+    src, dst = place.film(name), place.music(name)
     _refuse_published(video, dst, code, replace, "music")
     dur = _duration(src)
     start = _bed_start(bed)
