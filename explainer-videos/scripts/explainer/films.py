@@ -235,10 +235,10 @@ def _take_voices(video: Video, code: str) -> set[str]:
 
 
 def new_place(video: Video, code: str) -> Place:
-    """Today's folder for a final render. When the language's takes were all recorded with another voice than
-    video.yaml's, its own voice name must be given, or the folder would name the wrong narrator."""
-    used = _take_voices(video, code)
-    if used and video.voice.get("id") not in used and not _settings(video, code).get("voice"):
+    """Today's folder for a final render. When the language's takes were all recorded with another voice than the
+    one video.yaml names, its own voice name must be given, or the folder would name the wrong narrator."""
+    used, own = _take_voices(video, code), video.voice.get("id")
+    if used and own and own not in used and not _settings(video, code).get("voice"):
         raise EVError(f"{code}'s takes were recorded with another voice ({', '.join(sorted(used))}) than video.yaml's "
                       f"`voice:`: add its name for the film's folder, as `films: {{{code}: {{voice: <its name>}}}}` in "
                       "video.yaml, then render again")

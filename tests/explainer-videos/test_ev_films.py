@@ -175,6 +175,8 @@ def test_takes_in_another_voice_need_the_languages_own_voice_name(ev_ws, day, en
     assert engine == []
     v = configure(v, films={"pt-BR": {"voice": "Lucas"}})
     assert finish.render(v, "final", "pt-BR", None).parent.name == "2026-12-08_pt-BR_Lucas"
+    v = configure(v, films={}, voice={"id": "", "name": ""})  # no voice named at all: nothing to contradict
+    assert finish.render(v, "final", "pt-BR", None).parent.name == "2026-12-08_pt-BR_voice"
 
 
 # ---- finding the film later -------------------------------------------------------------------------------------------
