@@ -23,6 +23,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from . import films
 from .errors import EVError
 from .timeline import language
 from .video import Video
@@ -84,9 +85,10 @@ def _run(cmd: list[str], what: str) -> subprocess.CompletedProcess:
 # --- the film and its scenes ---------------------------------------------------------------------------------------
 
 def pick_film(video: Video, lang: str | None, mp4: Path | None) -> Path:
-    """The given film, else the newest of this language in the results folder: <slug>[.<lang>].mp4, its .music.mp4
-    and .rough.mp4, and any `--as` variant (<name>[.<lang>][.music|.rough].mp4), by modification time. A render
-    still being written (.part.mp4) is never shown."""
+    """The given film, else the newest of this language, by modification time: any film in any of the language's
+    film folders (video.mp4, video.music.mp4, an `--as` round), and in the results folder itself its rough cuts and
+    the flat layout's films (<name>[.<lang>][.music|.rough].mp4). A render still being written (.part.mp4) is never
+    shown."""
     if mp4 is not None:
         file = Path(mp4).expanduser().resolve()
         if not file.is_file():
@@ -105,6 +107,8 @@ def pick_film(video: Video, lang: str | None, mp4: Path | None) -> Path:
         if not suffix and any(stem.endswith(o) for o in others):
             continue
         found.append(f)
+    for folder in films.folders(video, code):
+        found += [f for f in folder.glob("*.mp4") if f.is_file() and not f.stem.endswith(".part")]
     if not found:
         raise EVError(f"no film of {video.slug} yet in {video.results}: run `render {video.slug} final"
                       + (f" --lang {code}" if suffix else "") + "`, or pass --video <film.mp4>")
@@ -365,7 +369,7 @@ class NotesPage:
         self.video = video
         self.lang = language(video, lang)
         file = pick_film(video, self.lang, mp4)
-        self.source = {"file": file, "label": file.stem, "key": render_key(file)}
+        self.source = {"file": file, "label": films.key(video, file), "key": render_key(file)}
         self.facts = film_facts(file)
         self.sections = scenes_from_timeline(video, self.lang, self.facts["duration"])
         self.build = video.work / "notes-page"

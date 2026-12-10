@@ -4,7 +4,8 @@
 //
 //   tsx tools/thumbs.mts --out <folder>
 //
-// Prints one line per thumbnail: the key and the PNG's path.
+// Prints one line per thumbnail: the key and the PNG's path, and writes <out>/order.txt: the keys in THUMBS' order
+// (the first is the recommended thumbnail).
 import { bundle } from '@remotion/bundler';
 import { getCompositions, openBrowser, renderStill } from '@remotion/renderer';
 import fs from 'node:fs';
@@ -22,7 +23,7 @@ const env = (name: string): string => {
 const lang = env('EV_LANG');
 const entryDir = env('EV_ENTRY_DIR');
 fs.mkdirSync(out, { recursive: true });
-for (const old of fs.readdirSync(out)) if (old.endsWith('.png')) fs.unlinkSync(path.join(out, old));
+for (const old of fs.readdirSync(out)) if (old.endsWith('.png') || old === 'order.txt') fs.unlinkSync(path.join(out, old));
 
 const envVariables = { EV_LANG: lang };
 const serveUrl = await bundle({ entryPoint: path.join(entryDir, 'index.ts'), publicDir: env('EV_SOURCE'), webpackOverride, symlinkPublicDir: true });
@@ -31,12 +32,15 @@ try {
   const thumbs = (await getCompositions(serveUrl, { inputProps: {}, envVariables, puppeteerInstance: browser }))
     .filter((c) => c.id.startsWith('Thumb-'));
   if (thumbs.length === 0) throw new Error('no Thumb-<key> compositions: add elements to THUMBS in thumbs.tsx');
+  const keys: string[] = [];
   for (const composition of thumbs) {
     const key = composition.id.slice('Thumb-'.length);
     const output = path.join(out, `${key}.png`);
     await renderStill({ serveUrl, composition, frame: 0, output, envVariables, puppeteerInstance: browser });
     console.log(`${key}\t${output}`);
+    keys.push(key);
   }
+  fs.writeFileSync(path.join(out, 'order.txt'), keys.join('\n') + '\n');
 } finally {
   await browser.close({ silent: true });
   fs.rmSync(serveUrl, { recursive: true, force: true });

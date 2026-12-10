@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from explainer import youtube
+from explainer import films, youtube
 from explainer.errors import EVError
 from test_ev_engine_e2e import engine_env, installed  # noqa: F401  (fixtures for the engine test)
 from test_ev_timeline import script_of, video
@@ -32,7 +32,7 @@ def write_timeline(v, scenes, lang=None):
     return data
 
 
-def lever_video(ev_ws, languages=("en",)):
+def lever_video(ev_ws, languages=("en",), film=True):
     v = video(ev_ws, script_of(("Push", ["A lever turns a small push into a big lift [S1]."]),
                                ("Pivot", ["The pivot sets the ratio."]),
                                ("Load", ["Move the load closer."]), head="# Levers\n\n"), languages=languages)
@@ -44,7 +44,16 @@ def lever_video(ev_ws, languages=("en",)):
     write_timeline(v, [("Push", 0, 600, words("A lever turns a small push into a big lift.")),
                        ("Pivot", 615, 450, words("The pivot sets the ratio.")),
                        ("Load", 1100, 400, words("Move the load closer."))])
+    if film:  # a finished film in each language's folder, for the package to go beside
+        for code in v.languages:
+            f = films.new_place(v, code).film()
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(b"film")
     return v
+
+
+def place(v, lang=None):
+    return films.find(v, lang)
 
 
 YOUTUBE_MD = """# YouTube
@@ -185,8 +194,8 @@ def test_sources_go_to_pinned_comment(ev_ws):
     assert "Friction at the pivot is ignored." in pinned
     assert "Friction" not in desc
     out = youtube.write_description(v, None)
-    assert [p.name for p in out] == ["description.txt", "pinned.txt"]
-    assert (v.results / "youtube" / "description.txt").read_text(encoding="utf-8") == desc
+    assert [p.name for p in out] == ["description.txt", "pinned-comment.txt"]
+    assert out[0] == place(v).dir / "description.txt" and out[0].read_text(encoding="utf-8") == desc
 
 
 def test_description_per_language(ev_ws):
@@ -199,7 +208,9 @@ def test_description_per_language(ev_ws):
     desc, pinned = youtube.description(v, "pt-BR")
     assert desc.startswith("A alavanca multiplica") and "0:10 Pivô" in desc
     assert "A alavanca é rígida." in pinned and "Friction" not in pinned
-    assert [p.name for p in youtube.write_description(v, "pt-BR")] == ["description.pt-BR.txt", "pinned.pt-BR.txt"]
+    out = youtube.write_description(v, "pt-BR")
+    assert [p.name for p in out] == ["description.txt", "pinned-comment.txt"]
+    assert out[0].parent == place(v, "pt-BR").dir and out[0].parent.name.endswith("_pt-BR_voice")
 
 
 def test_description_refuses_before_writing(ev_ws):
@@ -207,7 +218,7 @@ def test_description_refuses_before_writing(ev_ws):
     (v.dir / "youtube.md").write_text(YOUTUBE_MD.replace("A lever turns", "A <lever> turns"), encoding="utf-8")
     with pytest.raises(EVError, match="< or >"):
         youtube.write_description(v, None)
-    assert not (v.results / "youtube" / "description.txt").exists()
+    assert not place(v).description.exists()
 
 
 def test_description_needs_youtube_md_sections(ev_ws):
@@ -255,11 +266,12 @@ def test_limits_reject_chapters_out_of_order():
 
 
 def test_film_frames_with_a_stub_ffmpeg(ev_ws, monkeypatch):
-    v = lever_video(ev_ws)
+    v = lever_video(ev_ws, film=False)
     with pytest.raises(EVError, match="render the film first"):
         youtube.film_frames(v, None, [12])
-    v.film(None).parent.mkdir(parents=True, exist_ok=True)
-    v.film(None).write_bytes(b"x")
+    film = films.new_place(v, "en").film()
+    film.parent.mkdir(parents=True, exist_ok=True)
+    film.write_bytes(b"x")
     calls = []
 
     def fake_run(cmd, what):
@@ -270,7 +282,7 @@ def test_film_frames_with_a_stub_ffmpeg(ev_ws, monkeypatch):
     monkeypatch.setattr(youtube.finish, "_run", fake_run)
     assert youtube.film_frames(v, None, [12, 7.5]) == ["images/thumb-frame-12.png", "images/thumb-frame-7.5.png"]
     assert (v.source / "images" / "thumb-frame-7.5.png").is_file()
-    assert calls[0][calls[0].index("-ss") + 1] == "12" and str(v.film(None)) in calls[0]
+    assert calls[0][calls[0].index("-ss") + 1] == "12" and str(film) in calls[0]
 
 
 def test_template_placeholders_are_refused(ev_ws):
@@ -296,16 +308,19 @@ def test_template_youtube_md_parses():
 def test_page_lists_files(ev_ws):
     v = lever_video(ev_ws)
     (v.dir / "youtube.md").write_text(YOUTUBE_MD, encoding="utf-8")
-    out = v.results / "youtube"
+    out = place(v).dir
     youtube.write_captions(v, None)
     youtube.write_description(v, None)
-    (out / "thumb-main.jpg").write_bytes(b"\xff\xd8\xff\xd9")
-    (out / "thumb-main.320.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+    (out / "thumbnail.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+    (out / "youtube").mkdir()
+    (out / "youtube" / "thumbnail.320.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+    (out / "youtube" / films.KEYS_FILE).write_text("thumbnail.jpg\tmain\n", encoding="utf-8")
     (out / "description.txt").write_text("Text with <script>alert(1)</script> & more", encoding="utf-8")
     page = youtube.page(v)
-    assert page == out / "index.html"
+    assert page == out / "youtube" / "index.html"
     html = page.read_text(encoding="utf-8")
-    for name in ("description.txt", "pinned.txt", "captions.srt", "captions.vtt", "thumb-main.jpg", "thumb-main.320.jpg"):
+    for name in ("description.txt", "pinned-comment.txt", 'href="../captions.srt"', "captions.vtt",
+                 'src="../thumbnail.jpg"', 'src="thumbnail.320.jpg"', "thumbnail.jpg (main)", out.name):
         assert name in html, name
     assert "Copy" in html and "navigator.clipboard" in html and "execCommand" in html
     assert "How a lever works" in html                            # the title options
@@ -318,6 +333,9 @@ def test_page_needs_something_to_show(ev_ws):
     v = lever_video(ev_ws)
     with pytest.raises(EVError, match="nothing in"):
         youtube.page(v)
+    (place(v).film()).unlink()
+    with pytest.raises(EVError, match=r"no video\.mp4 for en"):
+        youtube.page(v)
 
 
 # ---- thumbnails -------------------------------------------------------------------------------------------------
@@ -329,9 +347,11 @@ def test_finish_thumb_makes_a_jpg_under_2mb_and_previews(ev_ws, tmp_path):
     png = tmp_path / "in.png"
     subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=1",
                     "-frames:v", "1", str(png)], check=True)
-    v = lever_video(ev_ws)
-    files = youtube.finish_thumb(v, png, "main", None)
-    assert [f.name for f in files] == ["thumb-main.jpg", "thumb-main.320.jpg", "thumb-main.168.jpg"]
+    out = tmp_path / "film"
+    files = youtube.finish_thumb(png, out / "thumbnail.jpg", [out / "youtube" / "thumbnail.320.jpg",
+                                                             out / "youtube" / "thumbnail.168.jpg"])
+    assert [f.relative_to(out).as_posix() for f in files] == ["thumbnail.jpg", "youtube/thumbnail.320.jpg",
+                                                              "youtube/thumbnail.168.jpg"]
     sizes = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0",
                             str(files[0])], capture_output=True, text=True, encoding="utf-8").stdout.strip()
     assert sizes == "1280,720"
@@ -352,7 +372,8 @@ def test_thumbs_render_through_the_engine(ev_ws, engine_env):
     from PIL import Image
     v = lever_video(ev_ws)
     files = youtube.thumbs(v, None)
-    assert [f.name for f in files] == ["thumb-main.jpg", "thumb-main.320.jpg", "thumb-main.168.jpg"]
+    assert [f.relative_to(place(v).dir).as_posix() for f in files] == [
+        "thumbnail.jpg", "youtube/thumbnail.320.jpg", "youtube/thumbnail.168.jpg"]
     with Image.open(files[0]) as im:
         assert im.size == (1280, 720) and im.format == "JPEG"
         assert im.convert("RGB").getpixel((640, 360)) != (0, 0, 0)  # the theme's background, not an empty frame
@@ -399,11 +420,10 @@ def test_no_pinned_file_when_there_is_nothing_to_pin(ev_ws):
     v = lever_video(ev_ws)
     (v.dir / "sources.md").write_text("# Sources\n", encoding="utf-8")
     (v.dir / "youtube.md").write_text(YOUTUBE_MD.split("## Notes on simplifications")[0], encoding="utf-8")
-    out = v.results / "youtube"
-    out.mkdir(parents=True)
-    (out / "pinned.txt").write_text("an old comment\n", encoding="utf-8")
+    out = place(v).dir
+    (out / "pinned-comment.txt").write_text("an old comment\n", encoding="utf-8")
     assert [p.name for p in youtube.write_description(v, None)] == ["description.txt"]
-    assert not (out / "pinned.txt").exists()
+    assert not (out / "pinned-comment.txt").exists()
 
 
 @pytest.mark.skipif(not hasattr(__import__("os"), "umask") or __import__("sys").platform == "win32", reason="POSIX modes")
@@ -429,28 +449,23 @@ def _png(tmp_path, size):
 
 
 def test_a_thumbnail_that_is_not_16_9_is_refused_not_stretched(ev_ws, tmp_path):
-    v = lever_video(ev_ws)
+    out = tmp_path / "film"
     with pytest.raises(EVError, match="1080x1080.*16:9"):
-        youtube.finish_thumb(v, _png(tmp_path, "1080x1080"), "square", None)
-    assert not list((v.results / "youtube").glob("thumb-square*"))
+        youtube.finish_thumb(_png(tmp_path, "1080x1080"), out / "thumbnail.jpg", [out / "thumbnail.320.jpg"])
+    assert not out.exists()
 
 
 def test_an_oversized_thumbnail_is_not_left_behind(ev_ws, tmp_path, monkeypatch):
-    v = lever_video(ev_ws)
+    out = tmp_path / "film"
     monkeypatch.setattr(youtube, "THUMB_BYTES", 10)
     with pytest.raises(EVError, match="over 2 MB"):
-        youtube.finish_thumb(v, _png(tmp_path, "1920x1080"), "main", None)
-    assert not list((v.results / "youtube").glob("thumb-main*"))
+        youtube.finish_thumb(_png(tmp_path, "1920x1080"), out / "thumbnail.jpg", [out / "thumbnail.320.jpg"])
+    assert not list(out.glob("thumbnail*"))
 
 
-def test_thumbs_move_the_language_s_old_thumbnails_aside(ev_ws, tmp_path, monkeypatch):
+def _fake_thumbs(monkeypatch, png, keys=("main",)):
+    """The engine's thumbs tool: copies `png` to <key>.png for each key and writes order.txt."""
     import contextlib
-    v = lever_video(ev_ws, languages=("en", "pt-BR"))
-    out = v.results / "youtube"
-    out.mkdir(parents=True)
-    for name in ("thumb-old.jpg", "thumb-old.320.jpg", "thumb-old.168.jpg", "thumb-old.pt-BR.jpg", "thumb-main.jpg"):
-        (out / name).write_bytes(b"old")
-    png = _png(tmp_path, "1920x1080")
 
     @contextlib.contextmanager
     def session(video, code):
@@ -461,9 +476,47 @@ def test_thumbs_move_the_language_s_old_thumbnails_aside(ev_ws, tmp_path, monkey
     def render(cmd, rt, env):
         work = Path(cmd[cmd.index("--out") + 1])
         work.mkdir(parents=True, exist_ok=True)
-        shutil.copy(png, work / "main.png")
+        for old in work.glob("*.png"):
+            old.unlink()
+        for k in keys:
+            shutil.copy(png, work / f"{k}.png")
+        (work / "order.txt").write_text("\n".join(keys) + "\n", encoding="utf-8")
         return 0
     monkeypatch.setattr(youtube.engine, "run_node", render)
+
+
+def test_thumbs_are_lettered_in_thumbs_tsx_order_and_the_previous_round_moves_aside(ev_ws, tmp_path, monkeypatch):
+    v = lever_video(ev_ws, languages=("en", "pt-BR"))
+    out, pt = place(v).dir, place(v, "pt-BR").dir
+    (out / "youtube").mkdir()
+    for name in ("thumbnail.jpg", "youtube/thumbnail.320.jpg", "thumbnail-b.jpg", "thumbnail-c.jpg"):
+        (out / name).write_bytes(b"old")
+    (out / "youtube" / films.KEYS_FILE).write_text("thumbnail.jpg\told\nthumbnail-b.jpg\tzeta\n"
+                                                   "thumbnail-c.jpg\tmain\n", encoding="utf-8")
+    (pt / "thumbnail.jpg").write_bytes(b"pt")
+    _fake_thumbs(monkeypatch, _png(tmp_path, "1920x1080"), keys=("zeta", "main"))  # zeta first: not by name
+    files = youtube.thumbs(v, None)
+    assert [f.relative_to(out).as_posix() for f in files] == [
+        "thumbnail.jpg", "youtube/thumbnail.320.jpg", "youtube/thumbnail.168.jpg",
+        "thumbnail-b.jpg", "youtube/thumbnail-b.320.jpg", "youtube/thumbnail-b.168.jpg"]
+    assert (out / "thumbnail.jpg").read_bytes() != b"old"
+    assert sorted(p.name for p in (out / "youtube" / "earlier-thumbs").iterdir()) == [
+        "thumb-main.jpg", "thumb-old.320.jpg", "thumb-old.jpg", "thumb-zeta.jpg"]
+    assert not (out / "thumbnail-c.jpg").exists() and (pt / "thumbnail.jpg").read_bytes() == b"pt"
+    assert (out / "youtube" / films.KEYS_FILE).read_text(encoding="utf-8") == "thumbnail.jpg\tzeta\nthumbnail-b.jpg\tmain\n"
+    html = youtube.page(v).read_text(encoding="utf-8")
+    assert "thumbnail.jpg (zeta)" in html and "thumb-old" not in html
+    assert html.index("thumbnail.jpg (zeta)") < html.index("thumbnail-b.jpg (main)")
+
+
+def test_thumbs_of_a_flat_video_keep_their_names_and_move_only_stale_ones_aside(ev_ws, tmp_path, monkeypatch):
+    v = lever_video(ev_ws, languages=("en", "pt-BR"), film=False)
+    out = v.results / "youtube"
+    out.mkdir(parents=True)
+    (v.results / "sky.mp4").write_bytes(b"a 0.1.x film")
+    for name in ("thumb-old.jpg", "thumb-old.320.jpg", "thumb-old.168.jpg", "thumb-old.pt-BR.jpg", "thumb-main.jpg"):
+        (out / name).write_bytes(b"old")
+    _fake_thumbs(monkeypatch, _png(tmp_path, "1920x1080"))
     youtube.thumbs(v, None)
     assert sorted(p.name for p in out.iterdir()) == ["earlier-thumbs", "thumb-main.168.jpg", "thumb-main.320.jpg",
                                                      "thumb-main.jpg", "thumb-old.pt-BR.jpg"]

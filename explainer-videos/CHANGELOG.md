@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.0
+
+- Every finished film gets its own folder in the results folder, with everything about it inside under the same
+  names every time: `<date>_<language>_<voice>[_<tag>]/` (for example `2026-12-08_pt-BR_Lucas_casual/`) holding
+  `video.mp4`, `video.music.mp4`, `captions.srt`, `captions.vtt`, `description.txt`, `pinned-comment.txt`,
+  `thumbnail.jpg` (then `thumbnail-b.jpg` … in `thumbs.tsx`'s order) and `youtube/` (the copy page, the previews,
+  `earlier-thumbs/`). The date is the final render's local date; the voice is the narrator's name; the tag is an
+  optional short word. A language's own voice name and tag go in `video.yaml` under `films:`; `render … final`
+  refuses when a language's takes were recorded with another voice and no name is given.
+- A final rendered on a later day starts a new folder and leaves the earlier ones alone; on the same day it goes to
+  the same folder and refuses to overwrite the published film unless `--replace`, as before. `render … music`,
+  `audio` and `sheets`, `youtube …`, the notes page, `transcribe-film` and `measure` find the newest folder of the
+  language (with its voice and tag) that holds the film they need. `--as` names stay inside the folder.
+- `where <slug>` prints each language's newest film folder; `measure <slug>` and `transcribe-film <slug>` default to
+  the newest finished film.
+- Videos made before 0.2.0 keep working in their flat layout (`<slug>[.<lang>].mp4`, `youtube/`). `tidy <slug>`
+  lists the moves into film folders, and `tidy <slug> --apply` makes them: moves only, never over an existing
+  file, logged in `MOVES.md`.
+
 ## 0.1.2
 
 - Publishing is safer: the overwrite guard checks where a film lands, not only whether a name was given; refusals

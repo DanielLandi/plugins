@@ -40,8 +40,10 @@ uv run "${CLAUDE_PLUGIN_ROOT}/scripts/explainer-videos.py" where <slug>
 
 prints the video's four folders: **project** (its documents and scene code: `brief.md`, `sources.md`, `script.md`,
 `plan.md`, `report.md`, `spend.md`, `style.md`, `youtube.md`, `video.yaml`, `scenes/`, `holds/`, `blender/`,
-`notes/`), **results** (the films and the `youtube/` package), **source** (`_source/` in results: every paid or
-downloaded file, and `credits.json`) and **work** (stills, raw renders: all regenerable).
+`notes/`), **results** (rough cuts, and one folder per finished film, `<date>_<language>_<voice>[_<tag>]/`, holding
+the film and its YouTube package: see `references/finish.md`), **source** (`_source/` in results: every paid or
+downloaded file, and `credits.json`) and **work** (stills, raw renders: all regenerable). It also prints each
+language's newest film folder.
 
 `report.md` is the video's record. Under its title, two lines say where the video is: `Stage: <n. name>` and
 `Waiting for: <what the person is asked for now>`; update them at every gate. Below them, one dated section per

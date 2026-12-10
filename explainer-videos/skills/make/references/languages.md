@@ -15,7 +15,7 @@ wording.
 | Cue phrases | in the scene code | `cues.pt-BR.json`, mapping each phrase |
 | Holds | `holds/sNN.json` | `holds/pt-BR/sNN.json` (when it needs its own) |
 | Blender clips | `<name>.mp4` | `<name>-pt-BR.mp4` |
-| Film | `<slug>.mp4` | `<slug>.pt-BR.mp4` |
+| Film folder | `<date>_en_<voice>[_<tag>]/` | `<date>_pt-BR_<voice>[_<tag>]/` |
 
 ## Translating the script
 
@@ -33,7 +33,9 @@ wording.
 ## Recording and timing
 
 Sample voices in that language first (the person picks again; a multilingual voice they already like may work),
-then record, check and time with `--lang`:
+then record, check and time with `--lang`. A voice other than `video.yaml`'s is given with `--voice <id>` on each
+`narration record`; put its name under the language's `films:` settings, as in
+`films: {pt-BR: {voice: Lucas}}`, so the film's folder names it (`render … final` asks for it otherwise):
 
 ```bash
 uv run "${CLAUDE_PLUGIN_ROOT}/scripts/explainer-videos.py" narration record <slug> <scene> --lang pt-BR --respell
@@ -87,9 +89,11 @@ lists every on-screen string not wrapped yet, and every `t()` missing one of the
 
 ```bash
 uv run "${CLAUDE_PLUGIN_ROOT}/scripts/explainer-videos.py" render <slug> final --lang pt-BR
-uv run "${CLAUDE_PLUGIN_ROOT}/scripts/explainer-videos.py" transcribe-film <slug> <film> --lang pt-BR
+uv run "${CLAUDE_PLUGIN_ROOT}/scripts/explainer-videos.py" transcribe-film <slug> --lang pt-BR
 uv run "${CLAUDE_PLUGIN_ROOT}/scripts/explainer-videos.py" youtube <slug> all --lang pt-BR
 ```
 
-The YouTube text for that language goes in `youtube.md` under `## pt-BR`, with `### Title options`,
-`### Description` and `### Notes on simplifications` written in that language.
+The film and its package go to the language's own film folder (`<date>_pt-BR_<voice>[_<tag>]/`, with a tag
+from `films: {pt-BR: {tag: casual}}` if it has one). The YouTube text for that language goes in `youtube.md` under
+`## pt-BR`, with `### Title options`, `### Description` and `### Notes on simplifications` written in that
+language.

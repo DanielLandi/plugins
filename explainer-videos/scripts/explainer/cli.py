@@ -5,7 +5,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from . import __version__, art, blender, build, commons, music, checks, cues, doctor, finish, keys, narration, notes, timeline, transcribe, youtube
+from . import __version__, art, blender, build, commons, music, checks, cues, doctor, films, finish, keys, narration, notes, timeline, transcribe, youtube
 from .errors import EVError
 from .spend import Ledger, effective_cap
 from .video import load_video, new_video
@@ -41,7 +41,23 @@ def cmd_new(args) -> int:
 def cmd_where(args) -> int:
     v = load_video(load_workspace(), args.slug)
     print(f"project: {v.dir}\nresults: {v.results}\nsource: {v.source}\nwork: {v.work}")
+    for code in v.languages:
+        try:
+            place = films.find(v, code)
+        except EVError:
+            print(f"film {code}: none yet")
+            continue
+        print(f"film {code}: {place.film() if place.flat else place.dir}")
     return 0
+
+
+def _film_arg(target: str, lang: str | None, name: str | None) -> Path:
+    """A file, else a video's newest finished film of the language (and --as name)."""
+    if Path(target).is_file():
+        return Path(target)
+    if not lang and not name and (Path(target).suffix or os.sep in target or "/" in target):
+        raise EVError(f"{target} does not exist")
+    return films.find(load_video(load_workspace(), target), lang, name).film(name)
 
 
 def cmd_keys(args) -> int:
@@ -143,7 +159,8 @@ def cmd_transcribe(args) -> int:
 
 def cmd_transcribe_film(args) -> int:
     v = load_video(load_workspace(), args.slug)
-    for line in transcribe.transcribe_film(v, Path(args.mp4), args.lang):
+    mp4 = Path(args.mp4) if args.mp4 else films.find(v, args.lang).film()
+    for line in transcribe.transcribe_film(v, mp4, args.lang):
         print(line)
     return 0
 
@@ -205,15 +222,13 @@ def cmd_render(args) -> int:
             raise EVError(f"`render {args.slug} music` needs the bed: render {args.slug} music <bed.mp3>")
         out = finish.music(v, Path(args.bed), args.lang, args.name, replace=args.replace)
     elif args.what == "sheets":
-        film = v.film(args.lang, args.name)
-        if not film.is_file():
-            raise EVError(f"{film.name} does not exist yet: run `render {args.slug} final` first")
-        for f in finish.sheets(film, v.work / "sheets", film.stem):
+        film = films.find(v, args.lang, args.name).film(args.name)
+        for f in finish.sheets(film, v.work / "sheets", films.key(v, film)):
             print(f)
         return 0
     else:
         out = finish.render(v, args.what, args.lang, args.name, replace=args.replace)
-        for f in finish.sheets(out, v.work / "sheets", out.stem):
+        for f in finish.sheets(out, v.work / "sheets", films.key(v, out)):
             print(f)
     lufs, peak = finish.measure(out)
     print(f"{out}: {lufs:.1f} LUFS, true peak {peak:.1f} dBTP")
@@ -221,8 +236,9 @@ def cmd_render(args) -> int:
 
 
 def cmd_measure(args) -> int:
-    lufs, peak = finish.measure(Path(args.mp4))
-    secs = finish._duration(Path(args.mp4))
+    mp4 = _film_arg(args.mp4, args.lang, args.name)
+    lufs, peak = finish.measure(mp4)
+    secs = finish._duration(mp4)
     m, s = divmod(secs, 60)
     print(f"{int(m)}:{s:05.2f} ({secs:.2f} s), {lufs:.1f} LUFS, true peak {peak:.1f} dBTP")
     return 0
@@ -286,9 +302,27 @@ def cmd_youtube(args) -> int:
         elif step == "thumbs":
             made += youtube.thumbs(v, args.lang, args.frame or [])
         else:
-            made.append(youtube.page(v))
+            made.append(youtube.page(v, args.lang))
     for f in made:
         print(f)
+    return 0
+
+
+def cmd_tidy(args) -> int:
+    v = load_video(load_workspace(), args.slug)
+    moves, kept = films.tidy(v, apply=args.apply)
+    for src, dst in moves:
+        print(f"{'moved' if args.apply else 'would move'} {src.relative_to(v.results).as_posix()} -> "
+              f"{dst.relative_to(v.results).as_posix()}")
+    for src, why in kept:
+        print(f"{src.relative_to(v.results).as_posix()}: {why}")
+    if not moves and not kept:
+        print(f"nothing to tidy in {v.results}: no film of the flat layout is left")
+    elif not args.apply:
+        print(f"nothing moved yet: run `tidy {v.slug} --apply` to make these moves (logged in {films.MOVES})")
+    else:
+        print(f"logged in {v.results / films.MOVES}; run `youtube {v.slug} page` (with --lang for each other "
+              "language) for each film folder's copy page")
     return 0
 
 
@@ -299,7 +333,7 @@ HANDLERS: dict[str, Callable[[argparse.Namespace], int]] = {
     "timeline": cmd_timeline, "cues": cmd_cues, "transcribe": cmd_transcribe, "transcribe-film": cmd_transcribe_film,
     "typecheck": cmd_typecheck, "studio": cmd_studio, "stills": cmd_stills, "strings": cmd_strings,
     "render": cmd_render, "measure": cmd_measure, "art": cmd_art, "music": cmd_music, "commons": cmd_commons,
-    "blender": cmd_blender, "notes": cmd_notes, "youtube": cmd_youtube}
+    "blender": cmd_blender, "notes": cmd_notes, "youtube": cmd_youtube, "tidy": cmd_tidy}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -315,7 +349,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("new", help="start a new video")
     p.add_argument("slug")
     p.add_argument("--title", required=True)
-    p = sub.add_parser("where", help="print a video's folders")
+    p = sub.add_parser("where", help="print a video's folders and the newest film folder of each language")
     p.add_argument("slug")
     p = sub.add_parser("keys", help="show, check or save the API keys")
     p.add_argument("action", nargs="?", choices=["check", "paste"])
@@ -358,7 +392,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--lang")
     p = sub.add_parser("transcribe-film", help="hear a finished film and compare it with the whole script")
     p.add_argument("slug")
-    p.add_argument("mp4")
+    p.add_argument("mp4", nargs="?", help="the film; default is the language's newest video.mp4")
     p.add_argument("--lang")
     p = sub.add_parser("typecheck", help="type-check a video's scene code against the kit")
     p.add_argument("slug")
@@ -381,11 +415,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("what", choices=["rough", "final", "audio", "music", "sheets"])
     p.add_argument("bed", nargs="?", help="the music file (music)")
     p.add_argument("--lang", help="language code; default is the primary language")
-    p.add_argument("--as", dest="name", help="write <name>.mp4 instead of <video name>.mp4, leaving the published file alone")
+    p.add_argument("--as", dest="name", help="write <name>.mp4 instead of video.mp4 in the film folder, leaving the "
+                   "published file alone (music, audio, sheets: use that round)")
     p.add_argument("--replace", action="store_true",
                    help="overwrite the published film (final, audio, music); without it they refuse to")
-    p = sub.add_parser("measure", help="print a file's length, integrated loudness and true peak")
-    p.add_argument("mp4")
+    p = sub.add_parser("measure", help="print a film's length, integrated loudness and true peak")
+    p.add_argument("mp4", help="a file, or a video's name for its newest finished film")
+    p.add_argument("--lang", help="with a video's name: the language; default is the primary language")
+    p.add_argument("--as", dest="name", help="with a video's name: the round rendered with --as <name>")
     p = sub.add_parser("art", help="make one picture from plan.md's Pictures section (paid)")
     p.add_argument("slug")
     p.add_argument("name")
@@ -408,7 +445,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("notes", help="open the notes page on a finished film (serve), or list the notes left on it")
     p.add_argument("slug")
     p.add_argument("action", nargs="?", choices=["serve"])
-    p.add_argument("--video", help="the film to show; default is the newest film of the language in the results folder")
+    p.add_argument("--video", help="the film to show; default is the newest film of the language (any film folder, "
+                   "or a rough cut)")
     p.add_argument("--lang", help="language code; default is the primary language")
     p.add_argument("--port", type=int, default=notes.PORT, help=f"default {notes.PORT}")
     p.add_argument("--open", action="store_true", help="open the page in the browser")
@@ -419,6 +457,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--lang", help="language code; default is the primary language")
     p.add_argument("--frame", type=float, action="append",
                    help="a second of the finished film to save as a picture for the thumbnails (thumbs; repeat for more)")
+    p = sub.add_parser("tidy", help="move a results folder of the flat layout (before 0.2.0) into film folders")
+    p.add_argument("slug")
+    p.add_argument("--apply", action="store_true", help="make the moves (without it, only list them)")
     return parser
 
 

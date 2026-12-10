@@ -74,10 +74,26 @@ All of them call one command line: `uv run "${CLAUDE_PLUGIN_ROOT}/scripts/explai
 
 ## Where things go
 
-Your video's documents and scene code live in your explainers folder; films and the `youtube/` package in
-`~/Movies/Explainers/<slug>/`; every paid or downloaded file and `credits.json` in its `_source/` folder. Takes,
-pictures and beds are never overwritten. The engine is installed in `~/Library/Application Support/explainer-videos/`.
-Nothing is written into the plugin folder. `where <slug>` prints all four folders.
+Your video's documents and scene code live in your explainers folder; its results in `~/Movies/Explainers/<slug>/`:
+rough cuts, every paid or downloaded file and `credits.json` in its `_source/` folder, and one folder per finished
+film with everything about that film inside, under the same names every time:
+
+```text
+2026-12-08_pt-BR_Lucas_casual/     <render date>_<language>_<voice>_<tag> (the tag is optional)
+  video.mp4                        the film to upload
+  video.music.mp4                  the same film with a music bed, if you chose one
+  captions.srt, captions.vtt
+  description.txt, pinned-comment.txt
+  thumbnail.jpg                    the recommended thumbnail; thumbnail-b.jpg, thumbnail-c.jpg … the others
+  youtube/                         the copy page (index.html) and the thumbnails' previews
+```
+
+A final rendered on another day gets a new folder; earlier ones are never touched. A language's own narrator name
+and tag go in `video.yaml`, as `films: {pt-BR: {voice: Lucas, tag: casual}}`. Videos made before 0.2.0 keep their
+flat layout and keep working; `tidy <slug> --apply` moves one into film folders (moves only, logged in `MOVES.md`).
+Takes, pictures and beds are never overwritten. The engine is installed in
+`~/Library/Application Support/explainer-videos/`. Nothing is written into the plugin folder. `where <slug>` prints
+all four folders and each language's newest film folder.
 
 ## Sample
 

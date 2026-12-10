@@ -1,6 +1,6 @@
 {
   "name": "explainer-videos",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Turn a topic into a narrated explainer video: research, script, narration, real assets, and a code-rendered video with subtitles in one or more languages.",
   "author": { "name": "Daniel Landi" },
   "homepage": "https://github.com/DanielLandi/plugins/tree/main/explainer-videos",

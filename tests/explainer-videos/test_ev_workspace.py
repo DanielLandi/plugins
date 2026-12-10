@@ -26,7 +26,7 @@ def test_new_video_copies_template_and_fills_slug(ev_ws):
     v = new_video(ev_ws, "sky-blue", "Why the sky is blue")
     assert v.cfg["slug"] == "sky-blue" and v.cfg["title"] == "Why the sky is blue"
     assert v.cfg["cap"] == 0.0 and v.cfg["fps"] == 30 and v.cfg["languages"] == ["en"]
-    assert v.cfg["plugin_version"] == "0.1.2"
+    assert v.cfg["plugin_version"] == "0.2.0"
     for name in ("brief.md", "sources.md", "script.md", "plan.md", "style.md", "scenes/index.ts", "holds/.keep"):
         assert (v.dir / name).exists()
     assert "__" not in (v.dir / "video.yaml").read_text(encoding="utf-8")
@@ -71,8 +71,8 @@ def test_lang_suffix_and_paths(ev_ws):
     assert v.timeline_path("pt-BR").name == "timeline.pt-BR.json"
     assert v.takes_dir("pt-BR") == v.source / "narration" / "pt-BR"
     assert v.takes_dir() == v.takes_dir("en") == v.source / "narration"
-    assert v.film().name == "sky-blue.mp4" and v.film("pt-BR").name == "sky-blue.pt-BR.mp4"
-    assert v.film(name="cut").name == "cut.mp4"
+    assert v.flat_film().name == "sky-blue.mp4" and v.flat_film("pt-BR").name == "sky-blue.pt-BR.mp4"
+    assert v.flat_film(name="cut").name == "cut.mp4"
 
 
 def test_cli_init_and_new_in_accented_path(run_ev, tmp_path):
