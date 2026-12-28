@@ -1,12 +1,15 @@
 # plugins
 
-Public Claude Code marketplace `daniellandi`. It holds `lesson-videos` (narrated study videos), `music-video`
-(theme → Suno song → code-rendered music video), `explainer-videos` (topic → narrated explainer video), `terrain-3d`
-(terrain and vegetation studies from a coordinate, plus a portable bicycle for the pages that present them) and
-`building-reconstruction` (a Blender reconstruction workflow for a building and its surroundings, also usable in
-Codex; renamed from Batatais in December 2026, with no alias left). Users install with
-`/plugin marketplace add DanielLandi/plugins` then
-`/plugin install lesson-videos@daniellandi`.
+Public Claude Code marketplace `daniellandi`. It holds `music-video` (theme → Suno song → code-rendered music video),
+`explainer-videos` (topic → narrated explainer video), `terrain-3d` (terrain and vegetation studies from a coordinate,
+plus a portable bicycle for the pages that present them) and `building-reconstruction` (a Blender reconstruction
+workflow for a building and its surroundings, also usable in Codex; renamed from Batatais in December 2026, with no
+alias left). Users install with `/plugin marketplace add DanielLandi/plugins` then
+`/plugin install music-video@daniellandi`.
+
+**`lesson-videos` left this repo** (December 2026). It was spun off as **slide2video**, in its own repo
+([slide2video/slide2video-plugin](https://github.com/slide2video/slide2video-plugin)). Lesson-video work goes there;
+the old code is in this repo's git history (last version: 1.0.8).
 
 ## Contribution flow
 
@@ -14,29 +17,16 @@ This is a **Tier B repo** (solo dev tool): work on a short-lived branch off
 `main`, run the local test gates below, merge back to `main` directly (no PR
 needed), and push. PRs are optional and only opened when asked.
 
-Teachers only receive a change when `lesson-videos/.claude-plugin/plugin.json`
-`version` (and the matching entry in `.claude-plugin/marketplace.json` and
-`lesson-videos/scripts/lv/__init__.py`) is bumped. Bump it for every
-teacher-visible change; `tests/lesson-videos/test_packaging.py` checks the three agree.
-
-**slide2video.com is retired for `lesson-videos`** (since 1.0.7). The website now works with the `slide2video`
-plugin (repo slide2video/slide2video-plugin, contract 2) and answers lesson-videos computers with a 426 naming the
-switch. `lesson-videos` stays 1.0.x (the website recognises it by version); `pair` and `worker` only print the
-move notice. `lesson-videos/site-contract/` is frozen at contract 1 for reference: do not update it or deploy the
-website from here.
+Users only receive a change when the plugin's version is bumped, in every file that names it (each plugin's section
+below lists them). Bump it for every user-visible change; each plugin's packaging test checks that they agree.
 
 ## Rules
 
 - **Public repo.** Never commit class material (slides, worksheets, student
   work, teacher photos), student data, or API keys. Examples are generated or
   written for the purpose, never copied from real material.
-- **Windows and macOS.** Skills call only
-  `uv run "${CLAUDE_PLUGIN_ROOT}/scripts/lesson-videos.py" <command>`; no
-  bash-only syntax in skills. Python passes `encoding="utf-8"` on every file
-  read/write and uses argument lists for subprocesses.
-- **Engine API is frozen** (`lesson-videos/engine/engine.js`): skills,
-  `guide.md` and existing chapters depend on it. Add helpers, never rename.
-- **Model IDs and prices** live only in `lesson-videos/scripts/lv/config.py`.
+- **Files and subprocesses.** Python passes `encoding="utf-8"` on every file read/write and uses argument lists for
+  subprocesses. CI runs the tests on macOS and Windows.
 
 ## Work tracking
 
@@ -48,21 +38,19 @@ follow-ups with the `inbox` skill. For sandboxed sessions pass
 
 ```bash
 # setup (once): uv installs Python and deps on first run
-uv run lesson-videos/scripts/lesson-videos.py doctor --no-keys
-uv run python -m playwright install chromium   # same browser for the test env
+uv run python -m playwright install chromium   # the browser some tests use
 # test (THE gate before merging):
 uv run pytest -q
 # one plugin's tests:
 uv run pytest -q tests/music-video
 # run a command the way the skills do:
-uv run lesson-videos/scripts/lesson-videos.py --help
+uv run music-video/scripts/music-video.py --help
 ```
 
-Tests live in one folder per plugin: `tests/lesson-videos/`, `tests/music-video/`, `tests/explainer-videos/`,
-`tests/building-reconstruction/` and `tests/terrain-3d/`. `tests/conftest.py` is shared (`REPO`, the isolated
-lesson-videos home, the fixture modules); `pyproject.toml` puts every test folder on the import path, so test file
-names must stay unique across folders (keep the plugin prefixes `test_mv_`, `test_ev_`, `test_br_`, `test_t3_`;
-lesson-videos' files have none).
+Tests live in one folder per plugin: `tests/music-video/`, `tests/explainer-videos/`,
+`tests/building-reconstruction/` and `tests/terrain-3d/`. `tests/conftest.py` is shared (`REPO`, the API-key guard, the
+fixture modules); `pyproject.toml` puts every test folder on the import path, so test file names must stay unique
+across folders (keep the plugin prefixes `test_mv_`, `test_ev_`, `test_br_`, `test_t3_`).
 
 ## External services
 
