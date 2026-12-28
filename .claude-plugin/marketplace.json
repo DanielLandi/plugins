@@ -8,13 +8,6 @@
   },
   "plugins": [
     {
-      "name": "lesson-videos",
-      "source": "./lesson-videos",
-      "description": "Moved to slide2video: no longer updated. Install slide2video instead (/plugin marketplace add slide2video/slide2video-plugin).",
-      "version": "1.0.8",
-      "category": "education"
-    },
-    {
       "name": "building-reconstruction",
       "source": "./building-reconstruction",
       "description": "Reconstruct a real building and its surroundings in Blender from maps and photographic evidence, using reproducible Python scripts.",

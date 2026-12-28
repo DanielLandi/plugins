@@ -1,9 +1,0 @@
-{
-  "name": "lesson-videos",
-  "version": "1.0.8",
-  "description": "Moved: lesson-videos is no longer updated. Use the slide2video plugin instead (/plugin marketplace add slide2video/slide2video-plugin).",
-  "author": { "name": "Daniel Landi" },
-  "homepage": "https://github.com/DanielLandi/plugins/tree/main/lesson-videos",
-  "license": "MIT",
-  "keywords": ["education", "video", "slides", "narration", "teacher"]
-}
