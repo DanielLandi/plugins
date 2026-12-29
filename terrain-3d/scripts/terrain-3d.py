@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE))
 
 import model_region  # noqa: E402
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 PLUGIN = HERE.parent
 BICYCLE = PLUGIN / "bicycle"
 BICYCLE_MODULES = ("cycle-physics.js", "cyclist.js", "thumbstick.js")
@@ -99,6 +99,13 @@ HANDLERS = {"region", "bicycle", "paths"}
 
 
 def main(argv=None):
+    # UTF-8 whatever the locale: on Windows a piped stream is cp1252, so a caller reading UTF-8 could not decode the
+    # en dash in an error message.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except AttributeError:  # a replaced stream without reconfigure (some test captures)
+            pass
     args = build_parser().parse_args(argv)
     try:
         return args.handler(args, args.parser) or 0

@@ -1,5 +1,6 @@
 """terrain-3d packaging: the manifests, the marketplace entry and the script agree; the command line runs."""
 import json
+import os
 import re
 import subprocess
 import sys
@@ -9,7 +10,7 @@ from conftest import REPO
 from t3_helpers import ENTRY, T3, load_cli
 from test_ev_packaging import _text_io_misses
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 
 def _inline(script):
@@ -77,6 +78,15 @@ def test_region_rejects_bad_combinations_before_any_download(tmp_path):
     r = subprocess.run([sys.executable, str(ENTRY), "region", "10", "20", str(out), "--class-only",
                         "--imagery-date", "2025-01-01"], capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 2 and "one optical mode" in r.stderr
+
+
+def test_cli_prints_utf8_even_when_the_locale_is_not(tmp_path):
+    # On Windows a piped stderr uses the ANSI code page (cp1252), so the en dash in "2–500 cells" reached a caller
+    # reading UTF-8 as the byte 0x96 and it got nothing (stderr None). PYTHONIOENCODING simulates it.
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252"}
+    r = subprocess.run([sys.executable, str(ENTRY), "region", "10", "20", str(tmp_path / "study"), "--width-m", "1000",
+                        "--cell-m", "300"], capture_output=True, env=env)
+    assert r.returncode == 2 and "2–500 cells" in r.stderr.decode("utf-8")
 
 
 def test_text_io_names_encoding():

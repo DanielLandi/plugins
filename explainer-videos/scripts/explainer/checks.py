@@ -233,7 +233,7 @@ def _code_texts(video: Video, skip_ok: bool = False):
         for line, text in sorted(string_literals(code) + jsx_texts(code)):
             if skip_ok and OK_MARK in rows[line - 1]:
                 continue
-            yield f"{f.relative_to(video.dir)}:{line}", text
+            yield f"{f.relative_to(video.dir).as_posix()}:{line}", text
 
 
 def _texts(video: Video):

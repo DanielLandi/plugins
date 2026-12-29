@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Windows: the checks name a scene file with forward slashes (`scenes/S01.tsx:2`), as on macOS.
+
 ## 0.2.0
 
 - Every finished film gets its own folder in the results folder, with everything about it inside under the same
