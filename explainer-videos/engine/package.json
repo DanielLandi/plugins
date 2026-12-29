@@ -7,13 +7,13 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@remotion/bundler": "4.0.540",
-    "@remotion/cli": "4.0.540",
-    "@remotion/renderer": "4.0.540",
+    "@remotion/bundler": "4.0.551",
+    "@remotion/cli": "4.0.551",
+    "@remotion/renderer": "4.0.551",
     "katex": "0.19.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "remotion": "4.0.540"
+    "remotion": "4.0.551"
   },
   "devDependencies": {
     "@types/node": "26.6.4",

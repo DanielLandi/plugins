@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.3
+
+- Security: the engine runs Remotion 4.0.551, which asks for the fixed `ws` (8.23.0, high) and `semver` (7.8.6,
+  medium) itself. `vite` 7.3.8 (critical), `cross-spawn` 7.1.2 (critical, Windows only), `postcss-selector-parser`
+  7.2.1 and `terser` 5.51.4 (medium) move past their advisories. `doctor` updates the engine on its next run.
+
 ## 0.14.2
 
 - Sections page: two pages of the same video can be open at once (for example the same film in two languages).
