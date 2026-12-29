@@ -55,7 +55,7 @@ def test_plugin_engine_is_the_shipped_engine():
     assert (engine.PLUGIN_ENGINE / "src" / "kit" / "index.ts").is_file()
     pkg = json.loads((engine.PLUGIN_ENGINE / "package.json").read_text(encoding="utf-8"))
     pins = {k: v for k, v in pkg["dependencies"].items() if k == "remotion" or k.startswith("@remotion/")}
-    assert pins and set(pins.values()) == {"4.0.540"}
+    assert pins and set(pins.values()) == {"4.0.551"}
 
 
 def test_not_installed_says_doctor(tmp_path, monkeypatch):
@@ -91,10 +91,10 @@ def _mv_engine(root, **versions):
 def test_seed_hard_links_music_video_modules_when_pins_match(tmp_path, monkeypatch):
     mv = tmp_path / "mv"
     monkeypatch.setenv("MV_INSTALL_DIR", str(mv))
-    seed = _mv_engine(mv / "engines" / "a", remotion="4.0.540", react="19.3.0", three="0.1.0")
+    seed = _mv_engine(mv / "engines" / "a", remotion="4.0.551", react="19.3.0", three="0.1.0")
     _mv_engine(mv / "engine", remotion="4.0.534", react="19.3.0")  # another Remotion: never used
     rt = tmp_path / "rt"
-    _tree(rt, {"package-lock.json": _lock(remotion="4.0.540", react="19.3.0")})
+    _tree(rt, {"package-lock.json": _lock(remotion="4.0.551", react="19.3.0")})
     calls = []
     assert engine.seed_modules(rt, run=lambda *a, **k: calls.append(a)) == seed
     assert calls == []  # every package was there: no npm
@@ -107,9 +107,9 @@ def test_seed_completes_missing_packages_with_npm(tmp_path, monkeypatch):
     mv = tmp_path / "mv"
     monkeypatch.setenv("MV_INSTALL_DIR", str(mv))
     monkeypatch.setattr(engine.shutil, "which", lambda name: f"/bin/{name}")
-    seed = _mv_engine(mv / "engine", remotion="4.0.540", react="19.3.0")
+    seed = _mv_engine(mv / "engine", remotion="4.0.551", react="19.3.0")
     rt = tmp_path / "rt"
-    _tree(rt, {"package-lock.json": _lock(remotion="4.0.540", react="19.3.0", katex="0.16.25")})
+    _tree(rt, {"package-lock.json": _lock(remotion="4.0.551", react="19.3.0", katex="0.16.25")})
     calls = []
 
     def run(cmd, **kw):
@@ -125,7 +125,7 @@ def test_seed_from_another_remotion_is_refused(tmp_path, monkeypatch):
     monkeypatch.setenv("MV_INSTALL_DIR", str(mv))
     _mv_engine(mv / "engine", remotion="4.0.534", react="19.3.0")
     rt = tmp_path / "rt"
-    _tree(rt, {"package-lock.json": _lock(remotion="4.0.540", react="19.3.0")})
+    _tree(rt, {"package-lock.json": _lock(remotion="4.0.551", react="19.3.0")})
     assert engine.seed_modules(rt, run=lambda *a, **k: pytest.fail("no npm")) is None
     assert not engine.is_installed(rt)
 

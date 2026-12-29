@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2
+
+- Security: the engine runs Remotion 4.0.551, which asks for the fixed `ws` (8.23.0, high) and `semver` (7.8.6,
+  medium) itself. `cross-spawn` 7.1.2 (critical, Windows only), `postcss-selector-parser` 7.2.1 and `terser` 5.51.4
+  (medium) move past their advisories. `doctor` updates the engine on its next run.
+
 ## 0.2.1
 
 - Windows: the checks name a scene file with forward slashes (`scenes/S01.tsx:2`), as on macOS.
