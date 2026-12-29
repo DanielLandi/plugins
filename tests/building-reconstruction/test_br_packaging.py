@@ -69,7 +69,7 @@ def test_method_is_building_agnostic():
 def test_installer_lists_every_skill_file():
     script = (BR / "install.sh").read_text(encoding="utf-8")
     listed = set(re.search(r'SKILL_FILES="([^"]*)"', script).group(1).split())
-    present = {str(p.relative_to(SKILL)) for p in SKILL.rglob("*") if p.is_file()}
+    present = {p.relative_to(SKILL).as_posix() for p in SKILL.rglob("*") if p.is_file()}
     assert listed == present
 
 

@@ -26,7 +26,7 @@ def test_new_video_copies_template_and_fills_slug(ev_ws):
     v = new_video(ev_ws, "sky-blue", "Why the sky is blue")
     assert v.cfg["slug"] == "sky-blue" and v.cfg["title"] == "Why the sky is blue"
     assert v.cfg["cap"] == 0.0 and v.cfg["fps"] == 30 and v.cfg["languages"] == ["en"]
-    assert v.cfg["plugin_version"] == "0.2.0"
+    assert v.cfg["plugin_version"] == "0.2.1"
     for name in ("brief.md", "sources.md", "script.md", "plan.md", "style.md", "scenes/index.ts", "holds/.keep"):
         assert (v.dir / name).exists()
     assert "__" not in (v.dir / "video.yaml").read_text(encoding="utf-8")
